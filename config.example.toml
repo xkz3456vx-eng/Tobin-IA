@@ -1,0 +1,36 @@
+# Tobin IA Vidéo Studio — copie de référence de config.toml.
+# L'application crée config.toml au premier lancement dans le dossier de configuration du système :
+#   Linux   : ~/.config/tobin-ia-video-studio/config.toml
+#   macOS   : ~/Library/Application Support/fr.Tobin-IA.Tobin-IA-Video-Studio/config.toml
+#   Windows : %APPDATA%\Tobin IA\Tobin IA Video Studio\config\config.toml
+# AUCUNE clé ici : les clés vont dans le trousseau (Réglages) ou dans ANTHROPIC_API_KEY / ELEVENLABS_API_KEY.
+
+[claude]
+model = "claude-opus-5-5"        # Claude Opus uniquement ; l'app ne bascule jamais vers un autre modèle.
+max_tokens = 16000
+timeout_s = 600
+anthropic_version = "2026-10-21"
+effort = "high"                   # low | medium | high | xhigh | max ; vide = défaut de l'API
+base_url = "https://api.anthropic.com"
+
+[elevenlabs]
+voice_id = ""                     # identifiant d'une voix EXISTANTE et autorisée (l'app ne crée ni ne clone de voix)
+model_id = "eleven_multilingual_v2"
+output_format = "mp3_44100_128"
+base_url = "https://api.elevenlabs.io"
+timeout_s = 120
+
+[paths]
+ffmpeg = ""                       # vide = chercher dans le PATH
+ffprobe = ""
+data_dir = ""                     # vide = dossier de données du système (projets, cache audio)
+
+[video]
+fps = 30
+crf = 18
+subtitles_burned_in = true
+loudnorm = true
+
+[pronunciations]
+# "n8n" = "n huit n"
+# Prononciation de « Tobin IA » : à confirmer à l'écoute avec la voix choisie.

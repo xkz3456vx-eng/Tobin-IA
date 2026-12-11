@@ -1,0 +1,18 @@
+[package]
+name = "studio-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml = "0.8"
+jsonschema = { version = "0.28", default-features = false }
+ureq = { version = "2", features = ["json"] }
+base64 = "0.22"
+sha2 = "0.10"
+secrecy = "0.10"
+directories = "6"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

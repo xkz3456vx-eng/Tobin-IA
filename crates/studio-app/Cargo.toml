@@ -1,0 +1,16 @@
+[package]
+name = "studio-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tobin-studio"
+path = "src/main.rs"
+
+[dependencies]
+studio-core = { path = "../studio-core" }
+studio-render = { path = "../studio-render" }
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "accesskit"] }

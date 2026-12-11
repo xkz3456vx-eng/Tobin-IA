@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "title": "Votre assistant IA a besoin d'un chef",
+  "language": "fr",
+  "format": "9:16",
+  "summary": "Démo hors ligne : chez Tobin IA, rien ne part sans votre validation.",
+  "target_duration_s": 18,
+  "scenes": [
+    {
+      "id": "s01",
+      "purpose": "hook",
+      "narration": "Une IA qui envoie un devis toute seule à votre client ? Chez Tobin IA, ça n'arrive pas.",
+      "style_voix": "surpris",
+      "duration_hint_s": 6,
+      "on_screen_text": "Rien ne part sans vous",
+      "background": { "preset": "bureau_ia", "variant": "clair" },
+      "character": { "visible": true, "pose": "talk", "expression": "surprised", "x": 0.42, "y": 0.8, "scale": 1.0 },
+      "props": [ { "type": "document", "x": 0.8, "y": 0.42, "scale": 1.0, "rotation_deg": 8 } ],
+      "animations": [
+        { "target": "prop:0", "type": "pop", "start": 0.1, "end": 0.3, "easing": "ease_out" },
+        { "target": "text", "type": "type_on", "start": 0.0, "end": 0.35 }
+      ],
+      "transition": { "type": "fade", "duration_s": 0.3 }
+    },
+    {
+      "id": "s02",
+      "purpose": "point",
+      "narration": "Les collaborateurs IA préparent devis, relances et courriers. Vous validez, puis seulement ça part.",
+      "style_voix": "complice",
+      "duration_hint_s": 7,
+      "background": { "preset": "reseau_neuronal", "variant": "sombre" },
+      "character": { "visible": true, "pose": "point_right", "expression": "happy", "x": 0.36, "y": 0.8, "scale": 1.0 },
+      "props": [
+        { "type": "envelope", "x": 0.78, "y": 0.3, "scale": 0.9 },
+        { "type": "checkmark", "x": 0.8, "y": 0.5, "scale": 1.1, "color": "#3C8C52" }
+      ],
+      "animations": [
+        { "target": "prop:0", "type": "slide_in", "start": 0.0, "end": 0.25, "easing": "ease_out", "direction": "right" },
+        { "target": "prop:1", "type": "pop", "start": 0.55, "end": 0.75, "easing": "ease_out" },
+        { "target": "background", "type": "ken_burns", "start": 0.0, "end": 1.0 }
+      ],
+      "transition": { "type": "slide_left", "duration_s": 0.4 }
+    },
+    {
+      "id": "s03",
+      "purpose": "cta",
+      "narration": "Envie d'essayer ? Le diagnostic d'une heure est gratuit.",
+      "style_voix": "enjoué",
+      "duration_hint_s": 4,
+      "on_screen_text": "Diagnostic gratuit · 1 h",
+      "background": { "preset": "plateau_studio", "variant": "sombre" },
+      "character": { "visible": true, "pose": "wave", "expression": "wink", "x": 0.5, "y": 0.8, "scale": 1.05 },
+      "props": [ { "type": "sparkles", "x": 0.78, "y": 0.3, "scale": 1.0 } ],
+      "animations": [
+        { "target": "text", "type": "pop", "start": 0.05, "end": 0.25, "easing": "ease_out" },
+        { "target": "prop:0", "type": "wiggle", "start": 0.3, "end": 1.0 }
+      ],
+      "transition": { "type": "cut" },
+      "min_visual_duration_s": 4.5
+    }
+  ]
+}

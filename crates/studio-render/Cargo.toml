@@ -1,0 +1,11 @@
+[package]
+name = "studio-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+studio-core = { path = "../studio-core" }
+serde_json.workspace = true
+resvg = "0.45"
+rayon = "1"
