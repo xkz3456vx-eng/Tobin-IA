@@ -1,0 +1,286 @@
+//! The Tobin IA character, built from `assets/character/rig_base.svg` (same shapes, colours and ids),
+//! cut into articulated pieces. Coordinates are the rig's: viewBox 0 0 400 700, feet at (200, 690).
+use std::f64::consts::TAU;
+use studio_core::model::{Expression, Pose};
+use studio_core::text::Mouth;
+
+pub const RIG_REFERENCE: &str = include_str!("../../../assets/character/rig_base.svg");
+pub const SKIN: &str = "#F1C9A5";
+const SKIN_SHADE: &str = "#E6B88F";
+const BROW: &str = "#5A3A22";
+const IRIS: &str = "#B98B4E";
+const PUPIL: &str = "#2B1B10";
+const MOUTH: &str = "#3A2214";
+const BLUE: &str = "#0040FF";
+const DARK_BLUE: &str = "#001E9E";
+
+const BACK_SHOULDER: (f64, f64) = (92.0, 256.0);
+const FRONT_SHOULDER: (f64, f64) = (308.0, 256.0);
+const UPPER_ARM: f64 = 85.0;
+
+/// Joint angles in degrees, SVG convention (positive = clockwise on screen). Back arm is on the
+/// left of the drawing, front arm on the right: positive back / negative front moves an arm outward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Angles {
+    pub back: (f64, f64),
+    pub front: (f64, f64),
+    pub head: f64,
+}
+
+impl Angles {
+    pub fn lerp(a: Angles, b: Angles, p: f64) -> Angles {
+        let l = |x: f64, y: f64| x + (y - x) * p;
+        Angles {
+            back: (l(a.back.0, b.back.0), l(a.back.1, b.back.1)),
+            front: (l(a.front.0, b.front.0), l(a.front.1, b.front.1)),
+            head: l(a.head, b.head),
+        }
+    }
+}
+
+pub fn base_angles(pose: Pose) -> Angles {
+    let a = |b0, b1, f0, f1, head| Angles { back: (b0, b1), front: (f0, f1), head };
+    match pose {
+        Pose::Idle => a(10.0, 6.0, -10.0, -6.0, 0.0),
+        Pose::Talk => a(10.0, 10.0, -35.0, -60.0, 0.0),
+        Pose::PointLeft => a(95.0, 5.0, -10.0, -6.0, -4.0),
+        Pose::PointRight => a(10.0, 6.0, -95.0, -5.0, 4.0),
+        Pose::Celebrate => a(150.0, 20.0, -150.0, -20.0, 0.0),
+        Pose::Shrug => a(40.0, 75.0, -40.0, -75.0, 6.0),
+        Pose::Think => a(10.0, 8.0, 30.0, 122.0, 6.0),
+        Pose::Present => a(40.0, 30.0, -60.0, -40.0, 0.0),
+        Pose::Wave => a(10.0, 8.0, -110.0, -40.0, 0.0),
+        Pose::WalkA | Pose::WalkB => a(25.0, 10.0, -25.0, -10.0, 0.0),
+    }
+}
+
+/// Everything that moves in the character at one instant.
+#[derive(Clone, Copy, Debug)]
+pub struct CharState {
+    pub angles: Angles,
+    pub expression: Expression,
+    /// Mouth while speaking; `None` = resting mouth of the expression.
+    pub mouth: Option<Mouth>,
+    pub blink: bool,
+    /// Vertical offset of the upper body (breathing, bounce), rig units.
+    pub body_dy: f64,
+    /// Shoulder lift (shrug), rig units.
+    pub lift: f64,
+    /// Leg swing in degrees (walk).
+    pub legs: f64,
+    pub flip: bool,
+}
+
+/// Pose plus its procedural motion at `t` seconds into the scene.
+pub fn pose_state(pose: Pose, prev: Option<Pose>, t: f64, speaking: bool) -> (Angles, f64, f64, f64) {
+    let mut ang = base_angles(pose);
+    if let Some(p) = prev.filter(|p| *p != pose && t < 0.2) {
+        let x = t / 0.2;
+        ang = Angles::lerp(base_angles(p), ang, x * x * (3.0 - 2.0 * x));
+    }
+    let mut body_dy = (TAU * 0.5 * t).sin() * 2.0;
+    let (mut lift, mut legs) = (0.0, 0.0);
+    match pose {
+        Pose::Talk if speaking => ang.front.0 += (TAU * 2.0 * t).sin() * 8.0,
+        Pose::Wave => ang.front.1 += (TAU * 3.0 * t).sin() * 25.0,
+        Pose::Celebrate => body_dy -= (TAU * 1.5 * t).sin().abs() * 12.0,
+        Pose::Shrug => lift = 10.0,
+        Pose::WalkA | Pose::WalkB => {
+            let phase = if ((t / 0.25) as i64 + (pose == Pose::WalkB) as i64) % 2 == 0 { 1.0 } else { -1.0 };
+            legs = 14.0 * phase;
+            // Arms swing sideways but never across the "Tobin IA" lettering.
+            ang.back.0 = 10.0 + 12.0 * phase;
+            ang.front.0 = -10.0 + 12.0 * phase;
+        }
+        _ => {}
+    }
+    (ang, body_dy, lift, legs)
+}
+
+fn arm(pivot: (f64, f64), (a1, a2): (f64, f64), sleeve: &str, cuff: &str) -> String {
+    format!(
+        r#"<g transform="translate({:.2},{:.2}) rotate({a1:.2})"><rect x="-27" y="-24" width="54" height="116" rx="27" fill="{sleeve}"/><g transform="translate(0,{UPPER_ARM}) rotate({a2:.2})"><rect x="-23" y="-16" width="46" height="96" rx="23" fill="{sleeve}"/><rect x="-24" y="58" width="48" height="16" rx="6" fill="{cuff}"/><circle cx="0" cy="92" r="20" fill="{SKIN}"/></g></g>"#,
+        pivot.0, pivot.1
+    )
+}
+
+fn leg(x: f64, hip: f64, swing: f64, shoe: &str) -> String {
+    format!(r##"<g transform="rotate({swing:.2},{hip},470)"><rect x="{x}" y="470" width="62" height="190" rx="12" fill="#0B1F5C"/><path d="{shoe}" fill="#12151F"/></g>"##)
+}
+
+fn brows(e: Expression) -> String {
+    let (ldy, lrot, rdy, rrot) = match e {
+        Expression::Neutral => (0.0, 0.0, 0.0, 0.0),
+        Expression::Happy => (-5.0, 0.0, -5.0, 0.0),
+        Expression::Surprised => (-14.0, 0.0, -14.0, 0.0),
+        Expression::Thinking => (0.0, 0.0, -11.0, -6.0),
+        Expression::Skeptical => (5.0, 10.0, -7.0, 0.0),
+        Expression::Laughing => (-7.0, 0.0, -7.0, 0.0),
+        Expression::Serious => (4.0, 12.0, 4.0, -12.0),
+        Expression::Wink => (-4.0, 0.0, -2.0, 0.0),
+    };
+    format!(
+        r#"<g id="brows"><path transform="translate(0,{ldy}) rotate({lrot},162,96)" d="M140 100 q22 -14 44 -2" stroke="{BROW}" stroke-width="7" stroke-linecap="round" fill="none"/><path transform="translate(0,{rdy}) rotate({rrot},238,96)" d="M216 98 q22 -12 44 2" stroke="{BROW}" stroke-width="7" stroke-linecap="round" fill="none"/></g>"#
+    )
+}
+
+fn eye(cx: f64, e: Expression, closed: bool, blink: bool) -> String {
+    if blink || closed {
+        let d = if closed && !blink { format!("M{} 130 q19 -14 38 0", cx - 19.0) } else { format!("M{} 127 q19 6 38 0", cx - 19.0) };
+        return format!(r#"<path d="{d}" stroke="{PUPIL}" stroke-width="5" stroke-linecap="round" fill="none"/>"#);
+    }
+    let (rx, ry, r, dx, dy) = match e {
+        Expression::Surprised => (20.0, 17.0, 8.0, 0.0, 0.0),
+        Expression::Happy => (19.0, 12.0, 9.0, 0.0, 0.0),
+        Expression::Thinking => (19.0, 14.0, 9.0, 5.0, -5.0),
+        Expression::Skeptical if cx < 200.0 => (19.0, 9.0, 8.0, -3.0, 0.0),
+        Expression::Skeptical => (19.0, 14.0, 9.0, -3.0, 0.0),
+        Expression::Serious => (19.0, 11.0, 9.0, 0.0, 0.0),
+        _ => (19.0, 14.0, 9.0, 0.0, 0.0),
+    };
+    let (px, py) = (cx + dx, 126.0 + dy);
+    format!(
+        r##"<ellipse cx="{cx}" cy="126" rx="{rx}" ry="{ry}" fill="#fff"/><circle cx="{px}" cy="{py}" r="{r}" fill="{IRIS}"/><circle cx="{px}" cy="{py}" r="4" fill="{PUPIL}"/><circle cx="{}" cy="{}" r="2.2" fill="#fff"/>"##,
+        px + 3.0,
+        py - 4.0
+    )
+}
+
+fn mouth(e: Expression, speaking: Option<Mouth>) -> String {
+    let stroke = |d: &str| format!(r#"<path d="{d}" stroke="{MOUTH}" stroke-width="5" fill="none" stroke-linecap="round"/>"#);
+    let fill = |d: &str| format!(r#"<path d="{d}" fill="{MOUTH}"/>"#);
+    let ellipse = |rx: f64, ry: f64| format!(r#"<ellipse cx="200" cy="190" rx="{rx}" ry="{ry}" fill="{MOUTH}"/>"#);
+    let (id, body) = match speaking {
+        Some(Mouth::Small) => ("mouth_small", ellipse(14.0, 6.0)),
+        Some(Mouth::Wide) => ("mouth_wide", ellipse(20.0, 12.0)),
+        Some(Mouth::Round) => ("mouth_round", ellipse(10.0, 12.0)),
+        Some(Mouth::OpenSmile) => ("mouth_open_smile", fill("M172 182 q28 30 56 0 z")),
+        Some(Mouth::Closed) | None => (
+            "mouth_closed",
+            match e {
+                Expression::Neutral => stroke("M176 188 q24 10 48 0"),
+                Expression::Happy => stroke("M172 184 q28 20 56 0"),
+                Expression::Surprised => ellipse(9.0, 11.0),
+                Expression::Thinking => stroke("M184 190 q14 -4 26 2"),
+                Expression::Skeptical => stroke("M178 192 q20 -10 44 -4"),
+                Expression::Laughing => fill("M170 182 q30 34 60 0 z"),
+                Expression::Serious => stroke("M180 190 h40"),
+                Expression::Wink => stroke("M180 188 q22 12 44 -6"),
+            },
+        ),
+    };
+    format!(r#"<g id="{id}">{body}</g>"#)
+}
+
+/// SVG of the character in rig coordinates.
+pub fn character_svg(st: &CharState) -> String {
+    let a = st.angles;
+    let lift = st.lift;
+    let marks_flip = if st.flip { r#" transform="translate(400,0) scale(-1,1)""# } else { "" };
+    let e = st.expression;
+    let mut s = String::with_capacity(6000);
+    s.push_str(r##"<g id="shadow"><ellipse cx="200" cy="688" rx="130" ry="13" fill="#000" opacity="0.18"/></g>"##);
+    s.push_str(r#"<g id="legs">"#);
+    s.push_str(&leg(134.0, 165.0, st.legs, "M122 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z"));
+    s.push_str(&leg(204.0, 235.0, -st.legs, "M202 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z"));
+    s.push_str("</g>");
+    s.push_str(&format!(r#"<g id="upper_body" transform="translate(0,{:.2})">"#, st.body_dy));
+    s.push_str(&format!(r#"<g id="arm_back">{}</g>"#, arm((BACK_SHOULDER.0, BACK_SHOULDER.1 - lift), a.back, DARK_BLUE, "#00157A")));
+    s.push_str(&format!(
+        r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{BLUE}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="#2A6DFF" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{DARK_BLUE}"/><rect x="184" y="232" width="32" height="232" fill="{DARK_BLUE}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><circle cx="140" cy="300" r="14" fill="#fff" opacity="0.95"/><path d="M132 292h16v5h-5.5v16l-6-4v-12h-4.5z" fill="{BLUE}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="34" fill="#FFFFFF">Tobin IA</text></g></g>"##
+    ));
+    s.push_str(&format!(r#"<g id="neck"><rect x="164" y="204" width="72" height="46" rx="16" fill="{SKIN_SHADE}"/></g>"#));
+    s.push_str(&format!(r#"<g id="head" transform="rotate({:.2},200,215)">"#, a.head));
+    s.push_str(&format!(
+        r##"<g id="ears"><ellipse cx="108" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/><ellipse cx="292" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/></g><ellipse cx="200" cy="132" rx="94" ry="98" fill="{SKIN}"/><ellipse cx="172" cy="68" rx="34" ry="14" fill="#fff" opacity="0.28"/><g id="beard"><path d="M116 152 q4 84 84 90 q80 -6 84 -90 q-14 30 -42 34 q-38 -10 -84 0 q-28 -4 -42 -34z" fill="#7F5D3D" opacity="1"/><path d="M160 190 q40 -22 80 0 q-40 -8 -80 0z" fill="{BROW}"/></g>"##
+    ));
+    s.push_str(&brows(e));
+    let laughing = e == Expression::Laughing;
+    s.push_str(r#"<g id="eyes">"#);
+    s.push_str(&eye(162.0, e, laughing, st.blink));
+    s.push_str(&eye(238.0, e, laughing || e == Expression::Wink, st.blink));
+    s.push_str("</g>");
+    s.push_str(r##"<path id="nose" d="M200 128 q-10 22 0 30 q10 -4 12 -10" stroke="#C99872" stroke-width="4" fill="none" stroke-linecap="round"/>"##);
+    s.push_str(&mouth(e, st.mouth));
+    s.push_str("</g>");
+    s.push_str(&format!(r#"<g id="arm_front">{}</g>"#, arm((FRONT_SHOULDER.0, FRONT_SHOULDER.1 - lift), a.front, BLUE, DARK_BLUE)));
+    s.push_str("</g>");
+    s
+}
+
+/// Blink every 3 to 5 s for 80 ms (deterministic).
+pub fn blinking(t: f64) -> bool {
+    let mut start = 0.0;
+    let mut k = 0u32;
+    while start <= t {
+        start += 3.0 + ((k.wrapping_mul(2654435761) >> 16) % 2000) as f64 / 1000.0;
+        k += 1;
+        if t >= start && t < start + 0.08 {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(pose: Pose, e: Expression) -> CharState {
+        let (angles, body_dy, lift, legs) = pose_state(pose, None, 0.4, true);
+        CharState { angles, expression: e, mouth: None, blink: false, body_dy, lift, legs, flip: false }
+    }
+
+    #[test]
+    fn every_pose_keeps_the_identity_of_the_character() {
+        for &pose in Pose::ALL {
+            for &e in Expression::ALL {
+                let svg = character_svg(&state(pose, e));
+                let iris = if e == Expression::Laughing { None } else { Some("#B98B4E") }; // eyes shut when laughing
+                for c in ["#F1C9A5", "#5A3A22", "#0040FF", "#7F5D3D"].into_iter().chain(iris) {
+                    assert!(svg.contains(c), "{pose:?}/{e:?} sans {c}");
+                }
+                assert!(svg.contains(">Tobin IA</text>"));
+                assert!(!svg.to_lowercase().contains("hair"));
+            }
+        }
+    }
+
+    #[test]
+    fn rig_shapes_come_from_the_reference_file() {
+        let svg = character_svg(&state(Pose::Idle, Expression::Neutral));
+        for piece in ["M116 152 q4 84 84 90", "M74 246 q126 -46 252 0", "M176 188 q24 10 48 0", "M200 128 q-10 22 0 30"] {
+            assert!(RIG_REFERENCE.contains(piece) && svg.contains(piece), "{piece}");
+        }
+        for id in ["shadow", "legs", "arm_back", "torso", "neck", "arm_front", "head", "beard", "brows", "eyes", "nose", "uniform_text"] {
+            assert!(svg.contains(&format!("id=\"{id}\"")), "{id}");
+        }
+    }
+
+    #[test]
+    fn blinks_are_short_and_spaced() {
+        let frames: Vec<bool> = (0..600).map(|i| blinking(i as f64 / 30.0)).collect();
+        let blinks = frames.windows(2).filter(|w| !w[0] && w[1]).count();
+        assert!((3..=7).contains(&blinks), "{blinks}");
+    }
+}
+
+/// Contact sheet: every pose (neutral face), then every expression (idle), with labels.
+pub fn sheet_svg() -> String {
+    use studio_core::model::Expression as E;
+    let cells: Vec<(Pose, E, &str)> = Pose::ALL.iter().map(|&p| (p, E::Neutral, p.name())).chain(E::ALL.iter().map(|&e| (Pose::Idle, e, e.name()))).collect();
+    let (cw, ch, cols) = (220.0, 400.0, 7);
+    let rows = cells.len().div_ceil(cols);
+    let mut s = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}"><rect width="100%" height="100%" fill="#EEF2FD"/>"##, cw * cols as f64, ch * rows as f64);
+    for (i, (pose, e, label)) in cells.into_iter().enumerate() {
+        let (x, y) = ((i % cols) as f64 * cw, (i / cols) as f64 * ch);
+        let (angles, body_dy, lift, legs) = pose_state(pose, None, 0.3, false);
+        let st = CharState { angles, expression: e, mouth: None, blink: false, body_dy, lift, legs, flip: false };
+        s.push_str(&format!(
+            r##"<g transform="translate({:.1},{:.1}) scale(0.5)">{}</g><text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Inter" font-size="20" fill="#1A1A2E">{label}</text>"##,
+            x + 10.0, y + 20.0, character_svg(&st), x + cw / 2.0, y + ch - 14.0
+        ));
+    }
+    s.push_str("</svg>");
+    s
+}
