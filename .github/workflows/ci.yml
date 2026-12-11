@@ -49,12 +49,14 @@ jobs:
           ./target/release/tobin-studio validate examples/demo/storyboard.json
           ffprobe -v error -show_entries format=duration:stream=codec_name,width,height -of json out/demo_9x16.mp4
 
+      - name: Archive (garde le bit exécutable)
+        shell: bash
+        run: |
+          BIN=tobin-studio; [ -f target/release/tobin-studio.exe ] && BIN=tobin-studio.exe
+          tar -czf "tobin-studio-${{ runner.os }}.tar.gz" -C target/release "$BIN" -C ../.. README.fr.md config.example.toml out/demo_9x16.mp4 out/demo_9x16.srt
+
       - uses: actions/upload-artifact@v4
         with:
           name: tobin-studio-${{ runner.os }}
-          path: |
-            target/release/tobin-studio
-            target/release/tobin-studio.exe
-            out/demo_9x16.mp4
-            out/demo_9x16.srt
+          path: tobin-studio-${{ runner.os }}.tar.gz
           if-no-files-found: error

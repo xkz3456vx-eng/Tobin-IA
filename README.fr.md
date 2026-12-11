@@ -27,7 +27,7 @@ Vérifier : `ffmpeg -version` et `ffprobe -version`. Si FFmpeg est installé ail
 cargo build --release
 ```
 
-Les binaires prêts à l'emploi de chaque système sont produits par la CI (onglet *Actions* → *Artifacts* `tobin-studio-Linux`, `-macOS`, `-Windows`). Ils embarquent polices, logo, rig, schéma et prompt : seul FFmpeg doit être installé à part.
+La CI (`.github/workflows/ci.yml`) compile, teste et produit une archive par système (*Actions* → *Artifacts* `tobin-studio-Linux`, `-macOS`, `-Windows`), une fois GitHub Actions activé sur le dépôt. Le binaire embarque polices, logo, rig, schéma et prompt : seul FFmpeg doit être installé à part. Sur macOS, le binaire n'est pas signé : après extraction, `xattr -d com.apple.quarantine tobin-studio` (ou clic droit → Ouvrir).
 
 ## Lancer
 
@@ -117,6 +117,8 @@ Publication ou planification sur les réseaux, création de comptes, création o
 - `elevenlabs.voice_id` à renseigner.
 - Identifiant du modèle Opus à confirmer au moment de l'utilisation (`claude-opus-5-5` par défaut).
 - Le parcours complet avec les vraies API n'a pas encore été lancé (aucun appel payant pendant le développement).
+- La CI n'a pas encore tourné : GitHub refuse de démarrer tout workflow sur ce dépôt privé (`startup_failure`, même pour un workflow d'une ligne). À vérifier dans Settings → Actions et dans la facturation du compte.
+- macOS et Windows : compilation, trousseau, détection de FFmpeg et ouverture des fichiers restent à vérifier sur une vraie machine ou par la CI.
 
 ## Passation
 
