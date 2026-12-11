@@ -17,5 +17,17 @@ pub use error::{Result, StudioError};
 /// Brand facts handed to Claude as data (single source of truth for the brand).
 pub const BRAND_FACTS: &str = include_str!("../../../tobin_facts.md");
 
+/// A child process that never opens a console window (Windows GUI app).
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
 #[cfg(test)]
 pub(crate) mod mock;

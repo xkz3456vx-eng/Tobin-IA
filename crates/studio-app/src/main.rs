@@ -211,7 +211,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     ))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let claude = Claude::new(&cfg.claude, get_key(KeyKind::Anthropic)?);
+            let claude = Claude::from_config(&cfg.claude)?;
             eprintln!("▶ Claude ({}) écrit le storyboard…", cfg.claude.model);
             let req = VideoRequest {
                 subject: sujet,

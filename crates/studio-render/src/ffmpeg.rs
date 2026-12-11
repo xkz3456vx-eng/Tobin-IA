@@ -29,17 +29,7 @@ pub fn install_hint() -> &'static str {
     }
 }
 
-/// A command that never opens a console window (Windows GUI app).
-pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    #[allow(unused_mut)]
-    let mut c = Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    c
-}
+pub use studio_core::command;
 
 /// Where to look, in order: configured path, copy bundled next to the app, PATH, usual install folders.
 fn candidates(configured: &str, name: &str) -> Vec<PathBuf> {

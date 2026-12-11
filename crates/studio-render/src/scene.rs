@@ -722,6 +722,9 @@ impl Composition {
 
         if let Some(text) = s.on_screen_text.as_deref().filter(|t| !t.is_empty()) {
             let fx = effects(s, Target::Text, f, w, h);
+            if fx.reveal <= 0.0 {
+                return out; // nothing typed yet (type_on): no empty pill
+            }
             let mut size = if vertical { 58.0 } else { 50.0 } * unit;
             let n = text.chars().count() as f64;
             size = size.min(0.86 * w / (n * 0.58 + 1.4));

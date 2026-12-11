@@ -15,9 +15,23 @@ pub struct Config {
     pub pronunciations: BTreeMap<String, String>,
 }
 
+/// How the app reaches Claude.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Connection {
+    /// Claude API with an API key (billed per token).
+    #[default]
+    Api,
+    /// The `claude` command (Claude Code) and its own login, e.g. a Claude subscription.
+    ClaudeCode,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClaudeCfg {
+    pub connection: Connection,
+    /// Path of the `claude` command; empty = PATH and the usual install folders.
+    pub cli_path: String,
     /// Claude Opus model ID. The app never switches to another model on its own.
     pub model: String,
     pub max_tokens: u32,
@@ -31,6 +45,8 @@ pub struct ClaudeCfg {
 impl Default for ClaudeCfg {
     fn default() -> Self {
         Self {
+            connection: Connection::Api,
+            cli_path: String::new(),
             model: "claude-opus-5-5".into(),
             max_tokens: 16000,
             timeout_s: 600,
