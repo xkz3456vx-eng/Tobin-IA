@@ -16,3 +16,6 @@ clap = { version = "4", features = ["derive"] }
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "accesskit"] }
 serde = { workspace = true }
 resvg = "0.45"
+
+[build-dependencies]
+winresource = "0.1"

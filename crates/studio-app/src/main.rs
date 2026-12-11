@@ -1,4 +1,6 @@
 //! Tobin IA Vidéo Studio — desktop app (no argument) and command line.
+// Windows: no console window behind the interface; the CLI re-attaches to the calling terminal.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod ui;
 
 use clap::{Parser, Subcommand};
@@ -80,9 +82,33 @@ enum Cmd {
     },
     /// Liste les voix ElevenLabs du compte (n'en crée aucune).
     Voix,
+    /// Icône PNG de l'application (logo officiel), pour l'empaquetage.
+    #[command(hide = true)]
+    Icone {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 1024)]
+        taille: u32,
+    },
+}
+
+#[cfg(windows)]
+fn attach_parent_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    // SAFETY: plain Win32 call; ATTACH_PARENT_PROCESS = u32::MAX. Failure (no parent console) is harmless.
+    unsafe {
+        AttachConsole(u32::MAX);
+    }
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().len() > 1 {
+        attach_parent_console();
+    }
     let cli = Cli::parse();
     let Some(cmd) = cli.cmd else {
         if let Err(e) = ui::run() {
@@ -245,6 +271,16 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::Planche { out } => {
             std::fs::create_dir_all(out.parent().unwrap_or(std::path::Path::new(".")))?;
             studio_render::raster::render_png(&studio_render::rig::sheet_svg(), &out)?;
+            println!("{}", out.display());
+            Ok(())
+        }
+        Cmd::Icone { out, taille } => {
+            let svg = studio_render::scene::LOGO_SVG.replacen(
+                "width=\"400\" height=\"400\"",
+                &format!("width=\"{taille}\" height=\"{taille}\""),
+                1,
+            );
+            studio_render::raster::render_png(&svg, &out)?;
             println!("{}", out.display());
             Ok(())
         }

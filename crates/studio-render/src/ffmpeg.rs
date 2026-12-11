@@ -29,24 +29,68 @@ pub fn install_hint() -> &'static str {
     }
 }
 
-fn tool(configured: &str, name: &str) -> Result<PathBuf> {
-    let path = if configured.is_empty() {
-        PathBuf::from(name)
-    } else {
-        PathBuf::from(configured)
-    };
-    match Command::new(&path)
-        .arg("-version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
+/// A command that never opens a console window (Windows GUI app).
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(program);
+    #[cfg(windows)]
     {
-        Ok(s) if s.success() => Ok(path),
-        _ => Err(StudioError::Ffmpeg(format!(
-            "{name} introuvable : {}, ou indiquez son chemin dans Réglages → Chemins.",
-            install_hint()
-        ))),
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    c
+}
+
+/// Where to look, in order: configured path, copy bundled next to the app, PATH, usual install folders.
+fn candidates(configured: &str, name: &str) -> Vec<PathBuf> {
+    if !configured.is_empty() {
+        return vec![PathBuf::from(configured)];
+    }
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let mut v = Vec::new();
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
+        v.push(dir.join("ffmpeg").join(&file));
+        v.push(dir.join(&file));
+    }
+    v.push(PathBuf::from(name));
+    // Apps started from the Finder or the Start menu do not see the shell's PATH.
+    let mut dirs: Vec<PathBuf> = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/opt/local/bin",
+        r"C:\ffmpeg\bin",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join(r"Microsoft\WinGet\Links"));
+    }
+    v.extend(dirs.into_iter().map(|d| d.join(&file)));
+    v
+}
+
+fn tool(configured: &str, name: &str) -> Result<PathBuf> {
+    candidates(configured, name)
+        .into_iter()
+        .find(|p| {
+            command(p)
+                .arg("-version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        })
+        .ok_or_else(|| {
+            StudioError::Ffmpeg(format!(
+                "{name} introuvable : {}, ou indiquez son chemin dans Réglages → Chemins.",
+                install_hint()
+            ))
+        })
 }
 
 fn run(cmd: &mut Command) -> Result<String> {
@@ -78,7 +122,7 @@ impl Ff {
     }
 
     pub fn probe(&self, file: &Path) -> Result<Probe> {
-        let out = run(Command::new(&self.ffprobe)
+        let out = run(command(&self.ffprobe)
             .args([
                 "-v",
                 "error",
@@ -119,7 +163,7 @@ impl Ff {
         out: &Path,
         loudnorm: bool,
     ) -> Result<()> {
-        let mut cmd = Command::new(&self.ffmpeg);
+        let mut cmd = command(&self.ffmpeg);
         cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
         let mut graph = String::new();
         for (i, (file, dur)) in scenes.iter().enumerate() {
@@ -154,7 +198,7 @@ impl Ff {
         out: &Path,
         log: &Path,
     ) -> Result<Child> {
-        Command::new(&self.ffmpeg)
+        command(&self.ffmpeg)
             .args([
                 "-y",
                 "-hide_banner",
@@ -206,7 +250,7 @@ impl Ff {
 
     /// Extracts one image (cover) from a video.
     pub fn snapshot(&self, video: &Path, t: f64, out: &Path) -> Result<()> {
-        run(Command::new(&self.ffmpeg)
+        run(command(&self.ffmpeg)
             .args([
                 "-y",
                 "-hide_banner",

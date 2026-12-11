@@ -9,6 +9,23 @@ Application de bureau (macOS, Windows, Linux) qui fabrique **une vidéo animée 
 
 L'application **ne publie rien** : pas de compte social, pas d'OAuth, pas de planification. Vous publiez vous-même le MP4.
 
+## Installer l'application (Mac et Windows, sans rien d'autre)
+
+Les deux versions sont natives et incluent FFmpeg : rien d'autre à installer. Elles ne sont pas signées.
+
+**Windows 10/11** : décompressez `Tobin-IA-Video-Studio-<version>-Windows.zip` puis double-cliquez sur `Tobin IA Video Studio.exe`. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires » puis sur « Exécuter quand même ». Gardez le dossier `ffmpeg` à côté de l'exécutable.
+
+**macOS 11 ou plus (Apple Silicon et Intel)** : ouvrez `Tobin-IA-Video-Studio-<version>-macOS.dmg` et glissez l'app dans Applications. Au premier lancement, macOS bloque l'app non signée :
+- macOS 15 et plus : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » ;
+- versions précédentes : clic droit sur l'app → Ouvrir ;
+- ou bien, dans le Terminal : `xattr -cr "/Applications/Tobin IA Video Studio.app"`.
+
+### Fabriquer les paquets
+
+- **.dmg** : sur n'importe quel Mac avec Rust (https://rustup.rs) et les outils de ligne de commande Xcode (`xcode-select --install`), lancez `./packaging/macos/build-dmg.sh`. Le script compile l'app universelle, ajoute FFmpeg 9.1 (empreintes SHA-256 vérifiées), crée l'icône, signe l'app en mode ad hoc (sans compte Apple), lance la démo pour contrôle et produit `dist/*.dmg`.
+- **.zip Windows** : `./packaging/windows/build-zip.sh`, sous Windows (Git Bash) ou sous Linux (compilation croisée, `mingw-w64` et `zip` requis).
+- **CI** : le workflow GitHub Actions produit les deux paquets, à condition qu'Actions soit activé sur le dépôt.
+
 ## Installation
 
 Prérequis communs : Rust stable (https://rustup.rs, `rustup default stable`) et **FFmpeg + FFprobe** dans le `PATH`.
