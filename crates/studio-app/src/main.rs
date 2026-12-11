@@ -1,5 +1,4 @@
 //! Tobin IA Vidéo Studio — desktop app (no argument) and command line.
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod ui;
 
 use clap::{Parser, Subcommand};
