@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Dépendances système et FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libdbus-1-dev ffmpeg
+      - name: FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Versions
+        shell: bash
+        run: rustc --version && ffmpeg -version | head -1
+
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (dont la vidéo de démo 9:16 et 16:9 contrôlée par FFprobe)
+        run: cargo test --workspace --release
+      - run: cargo build --release -p studio-app
+
+      - name: Démo hors ligne avec le binaire livré
+        shell: bash
+        run: |
+          ./target/release/tobin-studio demo --format 9:16 --out out/demo_9x16.mp4
+          ./target/release/tobin-studio validate examples/demo/storyboard.json
+          ffprobe -v error -show_entries format=duration:stream=codec_name,width,height -of json out/demo_9x16.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tobin-studio-${{ runner.os }}
+          path: |
+            target/release/tobin-studio
+            target/release/tobin-studio.exe
+            out/demo_9x16.mp4
+            out/demo_9x16.srt
+          if-no-files-found: error

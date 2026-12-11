@@ -25,8 +25,16 @@ pub struct Project {
 
 impl Project {
     pub fn new() -> Self {
-        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-        Self { id: format!("p{secs}"), format: Some(Format::Vertical), target_duration_s: 45, ..Default::default() }
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        Self {
+            id: format!("p{secs}"),
+            format: Some(Format::Vertical),
+            target_duration_s: 45,
+            ..Default::default()
+        }
     }
 
     pub fn dir(&self, data_dir: &Path) -> PathBuf {
@@ -53,7 +61,9 @@ impl Project {
             .into_iter()
             .flatten()
             .flatten()
-            .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path().join("project.json")).ok()?).ok())
+            .filter_map(|e| {
+                serde_json::from_slice(&std::fs::read(e.path().join("project.json")).ok()?).ok()
+            })
             .collect();
         v.sort_by(|a, b| b.id.cmp(&a.id));
         v

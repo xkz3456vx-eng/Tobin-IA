@@ -27,19 +27,41 @@ fn demo_video_in_both_formats() {
             pronunciations: Default::default(),
         };
         let mut frames = 0;
-        let out = produce(&demo::storyboard(), &Voice::Test, &ff, &opt, &AtomicBool::new(false), &mut |e| {
-            if let Event::Frames { done, .. } = e {
-                frames = done;
-            }
-        })
+        let out = produce(
+            &demo::storyboard(),
+            &Voice::Test,
+            &ff,
+            &opt,
+            &AtomicBool::new(false),
+            &mut |e| {
+                if let Event::Frames { done, .. } = e {
+                    frames = done;
+                }
+            },
+        )
         .unwrap();
         let (w, h) = format.size();
         assert_eq!((out.probe.width, out.probe.height), (w, h));
-        assert_eq!((out.probe.video_codec.as_str(), out.probe.audio_codec.as_str()), ("h264", "aac"));
-        assert!((out.probe.duration - out.expected_duration).abs() <= 0.15, "{out:?}");
-        assert!((15.0..=20.0).contains(&out.expected_duration), "démo de {} s", out.expected_duration);
+        assert_eq!(
+            (
+                out.probe.video_codec.as_str(),
+                out.probe.audio_codec.as_str()
+            ),
+            ("h264", "aac")
+        );
+        assert!(
+            (out.probe.duration - out.expected_duration).abs() <= 0.15,
+            "{out:?}"
+        );
+        assert!(
+            (15.0..=20.0).contains(&out.expected_duration),
+            "démo de {} s",
+            out.expected_duration
+        );
         assert_eq!(out.billed_chars, 0, "la démo ne doit rien facturer");
-        assert!(std::fs::read_to_string(&out.srt).unwrap().contains("Tobin IA"));
+        assert!(std::fs::read_to_string(&out.srt)
+            .unwrap()
+            .contains("Tobin IA"));
         assert!(frames > 400);
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -47,15 +69,33 @@ fn demo_video_in_both_formats() {
 
 #[test]
 fn cancelling_leaves_no_partial_file() {
-    let Ok(ff) = Ff::locate(&Paths::default()) else { return };
+    let Ok(ff) = Ff::locate(&Paths::default()) else {
+        return;
+    };
     let dir = std::env::temp_dir().join(format!("tobin-cancel-{}", std::process::id()));
-    let opt = Options { format: Format::Vertical, out: dir.join("x.mp4"), cache_dir: dir.join("cache"), subtitles: true, fps: 30, crf: 23, loudnorm: false, pronunciations: Default::default() };
+    let opt = Options {
+        format: Format::Vertical,
+        out: dir.join("x.mp4"),
+        cache_dir: dir.join("cache"),
+        subtitles: true,
+        fps: 30,
+        crf: 23,
+        loudnorm: false,
+        pronunciations: Default::default(),
+    };
     let cancel = AtomicBool::new(false);
-    let r = produce(&demo::storyboard(), &Voice::Test, &ff, &opt, &cancel, &mut |e| {
-        if let Event::Frames { .. } = e {
-            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-    });
+    let r = produce(
+        &demo::storyboard(),
+        &Voice::Test,
+        &ff,
+        &opt,
+        &cancel,
+        &mut |e| {
+            if let Event::Frames { .. } = e {
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        },
+    );
     assert!(matches!(r, Err(studio_core::StudioError::Cancelled)));
     assert!(!opt.out.exists() && !opt.out.with_extension("part.mp4").exists());
     let _ = std::fs::remove_dir_all(&dir);

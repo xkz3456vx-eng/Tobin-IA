@@ -40,15 +40,24 @@ impl KeyKind {
 }
 
 fn from_env(kind: KeyKind) -> Option<SecretString> {
-    std::env::var(kind.env_var()).ok().filter(|v| !v.trim().is_empty()).map(|v| SecretString::from(v.trim().to_owned()))
+    std::env::var(kind.env_var())
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| SecretString::from(v.trim().to_owned()))
 }
 
 fn from_keyring(kind: KeyKind) -> Option<SecretString> {
-    kind.entry().ok()?.get_password().ok().map(SecretString::from)
+    kind.entry()
+        .ok()?
+        .get_password()
+        .ok()
+        .map(SecretString::from)
 }
 
 pub fn get_key(kind: KeyKind) -> Result<SecretString> {
-    from_env(kind).or_else(|| from_keyring(kind)).ok_or(StudioError::MissingKey(kind.label(), kind.env_var()))
+    from_env(kind)
+        .or_else(|| from_keyring(kind))
+        .ok_or(StudioError::MissingKey(kind.label(), kind.env_var()))
 }
 
 pub fn key_source(kind: KeyKind) -> KeySource {
@@ -62,7 +71,11 @@ pub fn key_source(kind: KeyKind) -> KeySource {
 }
 
 pub fn save_key(kind: KeyKind, value: &str) -> Result<()> {
-    kind.entry()?.set_password(value.trim()).map_err(|e| StudioError::Secret(format!("{e} (sous Linux, un service Secret Service comme GNOME Keyring doit tourner)")))
+    kind.entry()?.set_password(value.trim()).map_err(|e| {
+        StudioError::Secret(format!(
+            "{e} (sous Linux, un service Secret Service comme GNOME Keyring doit tourner)"
+        ))
+    })
 }
 
 pub fn delete_key(kind: KeyKind) -> Result<()> {
@@ -75,7 +88,11 @@ pub fn delete_key(kind: KeyKind) -> Result<()> {
 /// Removes any occurrence of the secret from a text that is about to be shown or logged.
 pub fn redact(text: &str, secret: &SecretString) -> String {
     let s = secret.expose_secret();
-    if s.len() < 4 { text.to_owned() } else { text.replace(s, "●●●●") }
+    if s.len() < 4 {
+        text.to_owned()
+    } else {
+        text.replace(s, "●●●●")
+    }
 }
 
 #[cfg(test)]
@@ -85,7 +102,10 @@ mod tests {
     #[test]
     fn redact_hides_the_key_and_debug_never_shows_it() {
         let k = SecretString::from("sk-test-DO-NOT-LOG".to_owned());
-        assert_eq!(redact("bad key sk-test-DO-NOT-LOG here", &k), "bad key ●●●● here");
+        assert_eq!(
+            redact("bad key sk-test-DO-NOT-LOG here", &k),
+            "bad key ●●●● here"
+        );
         assert!(!format!("{k:?}").contains("DO-NOT-LOG"));
     }
 }

@@ -52,9 +52,14 @@ pub fn validate_storyboard(value: &Value) -> Result<Storyboard, Vec<String>> {
     if !errs.is_empty() {
         return Err(errs);
     }
-    let sb: Storyboard = serde_json::from_value(value.clone()).map_err(|e| vec![format!("/ : {e}")])?;
+    let sb: Storyboard =
+        serde_json::from_value(value.clone()).map_err(|e| vec![format!("/ : {e}")])?;
     let errs = storyboard_rules(&sb);
-    if errs.is_empty() { Ok(sb) } else { Err(errs) }
+    if errs.is_empty() {
+        Ok(sb)
+    } else {
+        Err(errs)
+    }
 }
 
 /// Validates an already typed storyboard (after manual edits in the UI).
@@ -68,30 +73,55 @@ pub fn validate_scene(value: &Value, expected_id: &str) -> Result<Scene, Vec<Str
     if !errs.is_empty() {
         return Err(errs);
     }
-    let scene: Scene = serde_json::from_value(value.clone()).map_err(|e| vec![format!("/ : {e}")])?;
-    let mut errs: Vec<String> = scene_rules(&scene).into_iter().map(|e| format!("/ : {e}")).collect();
+    let scene: Scene =
+        serde_json::from_value(value.clone()).map_err(|e| vec![format!("/ : {e}")])?;
+    let mut errs: Vec<String> = scene_rules(&scene)
+        .into_iter()
+        .map(|e| format!("/ : {e}"))
+        .collect();
     if scene.id != expected_id {
-        errs.push(format!("/id : l'identifiant doit rester \"{expected_id}\" (reçu \"{}\")", scene.id));
+        errs.push(format!(
+            "/id : l'identifiant doit rester \"{expected_id}\" (reçu \"{}\")",
+            scene.id
+        ));
     }
-    if errs.is_empty() { Ok(scene) } else { Err(errs) }
+    if errs.is_empty() {
+        Ok(scene)
+    } else {
+        Err(errs)
+    }
 }
 
 fn storyboard_rules(sb: &Storyboard) -> Vec<String> {
     let mut errs = Vec::new();
     for (i, w) in sb.scenes.windows(2).enumerate() {
         if w[0].id >= w[1].id {
-            errs.push(format!("/scenes/{} : identifiants non croissants ou en double ({} puis {})", i + 1, w[0].id, w[1].id));
+            errs.push(format!(
+                "/scenes/{} : identifiants non croissants ou en double ({} puis {})",
+                i + 1,
+                w[0].id,
+                w[1].id
+            ));
         }
     }
     for (i, s) in sb.scenes.iter().enumerate() {
-        errs.extend(scene_rules(s).into_iter().map(|e| format!("/scenes/{i} ({}) : {e}", s.id)));
+        errs.extend(
+            scene_rules(s)
+                .into_iter()
+                .map(|e| format!("/scenes/{i} ({}) : {e}", s.id)),
+        );
     }
     errs
 }
 
 fn scene_rules(s: &Scene) -> Vec<String> {
     let mut errs = Vec::new();
-    if !s.character.visible && !matches!(s.purpose, Purpose::Point | Purpose::Example | Purpose::Recap) {
+    if !s.character.visible
+        && !matches!(
+            s.purpose,
+            Purpose::Point | Purpose::Example | Purpose::Recap
+        )
+    {
         errs.push("personnage invisible seulement pour point, example ou recap".into());
     }
     for (i, a) in s.animations.iter().enumerate() {
@@ -99,9 +129,15 @@ fn scene_rules(s: &Scene) -> Vec<String> {
             errs.push(format!("animation {i} : start doit être < end"));
         }
         match a.target() {
-            Some(Target::Prop(n)) if n >= s.props.len() => errs.push(format!("animation {i} : prop:{n} n'existe pas")),
-            Some(Target::Text) if s.on_screen_text.is_none() => errs.push(format!("animation {i} : cible \"text\" sans on_screen_text")),
-            Some(t) if a.kind == AnimType::TypeOn && t != Target::Text => errs.push(format!("animation {i} : type_on seulement sur \"text\"")),
+            Some(Target::Prop(n)) if n >= s.props.len() => {
+                errs.push(format!("animation {i} : prop:{n} n'existe pas"))
+            }
+            Some(Target::Text) if s.on_screen_text.is_none() => errs.push(format!(
+                "animation {i} : cible \"text\" sans on_screen_text"
+            )),
+            Some(t) if a.kind == AnimType::TypeOn && t != Target::Text => {
+                errs.push(format!("animation {i} : type_on seulement sur \"text\""))
+            }
             None => errs.push(format!("animation {i} : cible inconnue \"{}\"", a.target)),
             _ => {}
         }
@@ -139,23 +175,64 @@ pub(crate) mod tests {
     fn invalid_storyboards_are_rejected_with_a_path() {
         type Mutation = Box<dyn Fn(&mut Value)>;
         let cases: Vec<(&str, Mutation)> = vec![
-            ("décor inconnu", Box::new(|v| v["scenes"][0]["background"]["preset"] = "xyz".into())),
-            ("start >= end", Box::new(|v| { v["scenes"][0]["animations"][0]["start"] = 0.8.into(); v["scenes"][0]["animations"][0]["end"] = 0.2.into(); })),
-            ("accessoire hors catalogue", Box::new(|v| v["scenes"][1]["props"][0]["type"] = "custom_svg".into())),
-            ("svg libre", Box::new(|v| v["scenes"][1]["props"][0]["svg"] = "<svg><script/></svg>".into())),
-            ("fraction hors 0-1", Box::new(|v| v["scenes"][0]["character"]["x"] = 1.4.into())),
-            ("id mal formé", Box::new(|v| v["scenes"][0]["id"] = "scene1".into())),
-            ("ids en double", Box::new(|v| v["scenes"][1]["id"] = "s01".into())),
-            ("type_on hors texte", Box::new(|v| v["scenes"][0]["animations"][0]["type"] = "type_on".into())),
-            ("prop inexistant", Box::new(|v| v["scenes"][0]["animations"][0]["target"] = "prop:2".into())),
-            ("champ inconnu", Box::new(|v| v["scenes"][0]["code"] = "echo pwned".into())),
-            ("pose inconnue", Box::new(|v| v["scenes"][2]["character"]["pose"] = "dab".into())),
-            ("pas assez de scènes", Box::new(|v| v["scenes"].as_array_mut().unwrap().truncate(2))),
+            (
+                "décor inconnu",
+                Box::new(|v| v["scenes"][0]["background"]["preset"] = "xyz".into()),
+            ),
+            (
+                "start >= end",
+                Box::new(|v| {
+                    v["scenes"][0]["animations"][0]["start"] = 0.8.into();
+                    v["scenes"][0]["animations"][0]["end"] = 0.2.into();
+                }),
+            ),
+            (
+                "accessoire hors catalogue",
+                Box::new(|v| v["scenes"][1]["props"][0]["type"] = "custom_svg".into()),
+            ),
+            (
+                "svg libre",
+                Box::new(|v| v["scenes"][1]["props"][0]["svg"] = "<svg><script/></svg>".into()),
+            ),
+            (
+                "fraction hors 0-1",
+                Box::new(|v| v["scenes"][0]["character"]["x"] = 1.4.into()),
+            ),
+            (
+                "id mal formé",
+                Box::new(|v| v["scenes"][0]["id"] = "scene1".into()),
+            ),
+            (
+                "ids en double",
+                Box::new(|v| v["scenes"][1]["id"] = "s01".into()),
+            ),
+            (
+                "type_on hors texte",
+                Box::new(|v| v["scenes"][0]["animations"][0]["type"] = "type_on".into()),
+            ),
+            (
+                "prop inexistant",
+                Box::new(|v| v["scenes"][0]["animations"][0]["target"] = "prop:2".into()),
+            ),
+            (
+                "champ inconnu",
+                Box::new(|v| v["scenes"][0]["code"] = "echo pwned".into()),
+            ),
+            (
+                "pose inconnue",
+                Box::new(|v| v["scenes"][2]["character"]["pose"] = "dab".into()),
+            ),
+            (
+                "pas assez de scènes",
+                Box::new(|v| v["scenes"].as_array_mut().unwrap().truncate(2)),
+            ),
         ];
         for (name, mutate) in cases {
             let mut v = demo();
             mutate(&mut v);
-            let errs = validate_storyboard(&v).err().unwrap_or_else(|| panic!("{name} accepté"));
+            let errs = validate_storyboard(&v)
+                .err()
+                .unwrap_or_else(|| panic!("{name} accepté"));
             assert!(errs.iter().all(|e| e.starts_with('/')), "{name}: {errs:?}");
         }
     }

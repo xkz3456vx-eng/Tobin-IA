@@ -30,19 +30,36 @@ pub fn install_hint() -> &'static str {
 }
 
 fn tool(configured: &str, name: &str) -> Result<PathBuf> {
-    let path = if configured.is_empty() { PathBuf::from(name) } else { PathBuf::from(configured) };
-    match Command::new(&path).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status() {
+    let path = if configured.is_empty() {
+        PathBuf::from(name)
+    } else {
+        PathBuf::from(configured)
+    };
+    match Command::new(&path)
+        .arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+    {
         Ok(s) if s.success() => Ok(path),
-        _ => Err(StudioError::Ffmpeg(format!("{name} introuvable : {}, ou indiquez son chemin dans Réglages → Chemins.", install_hint()))),
+        _ => Err(StudioError::Ffmpeg(format!(
+            "{name} introuvable : {}, ou indiquez son chemin dans Réglages → Chemins.",
+            install_hint()
+        ))),
     }
 }
 
 fn run(cmd: &mut Command) -> Result<String> {
-    let out = cmd.stdin(Stdio::null()).output().map_err(|e| StudioError::Ffmpeg(e.to_string()))?;
+    let out = cmd
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| StudioError::Ffmpeg(e.to_string()))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(StudioError::Ffmpeg(tail(&String::from_utf8_lossy(&out.stderr))))
+        Err(StudioError::Ffmpeg(tail(&String::from_utf8_lossy(
+            &out.stderr,
+        ))))
     }
 }
 
@@ -54,13 +71,32 @@ pub fn tail(stderr: &str) -> String {
 
 impl Ff {
     pub fn locate(paths: &Paths) -> Result<Self> {
-        Ok(Self { ffmpeg: tool(&paths.ffmpeg, "ffmpeg")?, ffprobe: tool(&paths.ffprobe, "ffprobe")? })
+        Ok(Self {
+            ffmpeg: tool(&paths.ffmpeg, "ffmpeg")?,
+            ffprobe: tool(&paths.ffprobe, "ffprobe")?,
+        })
     }
 
     pub fn probe(&self, file: &Path) -> Result<Probe> {
-        let out = run(Command::new(&self.ffprobe).args(["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height", "-of", "json"]).arg(file))?;
-        let v: serde_json::Value = serde_json::from_str(&out).map_err(|e| StudioError::Ffmpeg(e.to_string()))?;
-        let mut p = Probe { duration: v["format"]["duration"].as_str().and_then(|d| d.parse().ok()).unwrap_or(0.0), ..Default::default() };
+        let out = run(Command::new(&self.ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration:stream=codec_type,codec_name,width,height",
+                "-of",
+                "json",
+            ])
+            .arg(file))?;
+        let v: serde_json::Value =
+            serde_json::from_str(&out).map_err(|e| StudioError::Ffmpeg(e.to_string()))?;
+        let mut p = Probe {
+            duration: v["format"]["duration"]
+                .as_str()
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(0.0),
+            ..Default::default()
+        };
         for s in v["streams"].as_array().into_iter().flatten() {
             let codec = s["codec_name"].as_str().unwrap_or_default().to_owned();
             match s["codec_type"].as_str() {
@@ -77,7 +113,12 @@ impl Ff {
     }
 
     /// Concatenates the scene narrations, each padded with silence to its scene length → 48 kHz stereo WAV.
-    pub fn narration_track(&self, scenes: &[(PathBuf, f64)], out: &Path, loudnorm: bool) -> Result<()> {
+    pub fn narration_track(
+        &self,
+        scenes: &[(PathBuf, f64)],
+        out: &Path,
+        loudnorm: bool,
+    ) -> Result<()> {
         let mut cmd = Command::new(&self.ffmpeg);
         cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
         let mut graph = String::new();
@@ -93,16 +134,68 @@ impl Ff {
             graph.push_str(",loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000");
         }
         graph.push_str("[out]");
-        run(cmd.arg("-filter_complex").arg(graph).args(["-map", "[out]", "-c:a", "pcm_s16le", "-ar", "48000"]).arg(out))?;
+        run(cmd
+            .arg("-filter_complex")
+            .arg(graph)
+            .args(["-map", "[out]", "-c:a", "pcm_s16le", "-ar", "48000"])
+            .arg(out))?;
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     /// Starts the H.264/AAC encoder reading raw RGBA frames on stdin. Errors go to `log`.
-    pub fn encoder(&self, w: u32, h: u32, fps: u32, crf: u32, audio: &Path, out: &Path, log: &Path) -> Result<Child> {
+    pub fn encoder(
+        &self,
+        w: u32,
+        h: u32,
+        fps: u32,
+        crf: u32,
+        audio: &Path,
+        out: &Path,
+        log: &Path,
+    ) -> Result<Child> {
         Command::new(&self.ffmpeg)
-            .args(["-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{w}x{h}"), "-r", &fps.to_string(), "-i", "pipe:0", "-i"])
+            .args([
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-s",
+                &format!("{w}x{h}"),
+                "-r",
+                &fps.to_string(),
+                "-i",
+                "pipe:0",
+                "-i",
+            ])
             .arg(audio)
-            .args(["-c:v", "libx264", "-preset", "medium", "-crf", &crf.to_string(), "-pix_fmt", "yuv420p", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", "-shortest", "-f", "mp4"])
+            .args([
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                &crf.to_string(),
+                "-pix_fmt",
+                "yuv420p",
+                "-profile:v",
+                "high",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                "-movflags",
+                "+faststart",
+                "-shortest",
+                "-f",
+                "mp4",
+            ])
             .arg(out)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -113,7 +206,19 @@ impl Ff {
 
     /// Extracts one image (cover) from a video.
     pub fn snapshot(&self, video: &Path, t: f64, out: &Path) -> Result<()> {
-        run(Command::new(&self.ffmpeg).args(["-y", "-hide_banner", "-loglevel", "error", "-ss", &format!("{t:.2}"), "-i"]).arg(video).args(["-frames:v", "1"]).arg(out))?;
+        run(Command::new(&self.ffmpeg)
+            .args([
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-ss",
+                &format!("{t:.2}"),
+                "-i",
+            ])
+            .arg(video)
+            .args(["-frames:v", "1"])
+            .arg(out))?;
         Ok(())
     }
 }

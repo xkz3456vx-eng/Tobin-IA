@@ -14,7 +14,9 @@ pub struct Alignment {
 impl Alignment {
     pub fn is_consistent(&self) -> bool {
         let n = self.characters.len();
-        n > 0 && self.character_start_times_seconds.len() == n && self.character_end_times_seconds.len() == n
+        n > 0
+            && self.character_start_times_seconds.len() == n
+            && self.character_end_times_seconds.len() == n
     }
 
     /// Fallback: spreads the characters evenly over the audio duration.
@@ -44,7 +46,9 @@ pub fn clean_narration(text: &str, pronunciations: &BTreeMap<String, String>) ->
                 ')' | ']' => depth = depth.saturating_sub(1),
                 _ if depth > 0 => {}
                 '…' => w.push_str("..."),
-                c if c.is_alphanumeric() || " .,;:!?'’«»\"-–—%€$&+/@#*".contains(c) => w.push(c),
+                c if c.is_alphanumeric() || " .,;:!?'’«»\"-–—%€$&+/@#*".contains(c) => {
+                    w.push(c)
+                }
                 _ => {}
             }
         }
@@ -70,7 +74,8 @@ fn replace_word(text: &str, from: &str, to: &str) -> String {
     while let Some(i) = rest.find(from) {
         let before = rest[..i].chars().last();
         let after = rest[i + from.len()..].chars().next();
-        let bounded = !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric);
+        let bounded =
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric);
         out.push_str(&rest[..i]);
         out.push_str(if bounded { to } else { from });
         rest = &rest[i + from.len()..];
@@ -91,14 +96,21 @@ pub fn words(al: &Alignment, offset: f64) -> Vec<Word> {
     let mut words = Vec::new();
     let mut cur: Option<Word> = None;
     for (i, c) in al.characters.iter().enumerate() {
-        let (s, e) = (al.character_start_times_seconds[i] + offset, al.character_end_times_seconds[i] + offset);
+        let (s, e) = (
+            al.character_start_times_seconds[i] + offset,
+            al.character_end_times_seconds[i] + offset,
+        );
         if c.trim().is_empty() {
             words.extend(cur.take());
         } else if let Some(w) = cur.as_mut() {
             w.text.push_str(c);
             w.end = e;
         } else {
-            cur = Some(Word { text: c.clone(), start: s, end: e });
+            cur = Some(Word {
+                text: c.clone(),
+                start: s,
+                end: e,
+            });
         }
     }
     words.extend(cur);
@@ -170,7 +182,13 @@ pub fn captions(words: &[Word], format: Format) -> Vec<Caption> {
 pub fn srt(caps: &[Caption]) -> String {
     fn ts(t: f64) -> String {
         let ms = (t.max(0.0) * 1000.0).round() as u64;
-        format!("{:02}:{:02}:{:02},{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+        format!(
+            "{:02}:{:02}:{:02},{:03}",
+            ms / 3_600_000,
+            ms / 60_000 % 60,
+            ms / 1000 % 60,
+            ms % 1000
+        )
     }
     let mut out = String::new();
     for (i, c) in caps.iter().enumerate() {
@@ -179,12 +197,22 @@ pub fn srt(caps: &[Caption]) -> String {
             .lines
             .iter()
             .map(|&n| {
-                let l = c.words[idx..idx + n].iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+                let l = c.words[idx..idx + n]
+                    .iter()
+                    .map(|w| w.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 idx += n;
                 l
             })
             .collect();
-        out.push_str(&format!("{}\n{} --> {}\n{}\n\n", i + 1, ts(c.start), ts(c.end), lines.join("\n")));
+        out.push_str(&format!(
+            "{}\n{} --> {}\n{}\n\n",
+            i + 1,
+            ts(c.start),
+            ts(c.end),
+            lines.join("\n")
+        ));
     }
     out
 }
@@ -201,7 +229,9 @@ pub enum Mouth {
 /// Mouth shape at time `t` (seconds from the start of the scene audio), sampled at 12 fps.
 pub fn viseme(al: &Alignment, t: f64, expr: Expression) -> Mouth {
     let t = (t * 12.0).floor() / 12.0;
-    let i = al.character_start_times_seconds.partition_point(|&s| s <= t);
+    let i = al
+        .character_start_times_seconds
+        .partition_point(|&s| s <= t);
     if i == 0 || t >= al.character_end_times_seconds[i - 1] {
         return Mouth::Closed;
     }
@@ -213,7 +243,11 @@ pub fn viseme(al: &Alignment, t: f64, expr: Expression) -> Mouth {
         c if c.is_alphabetic() => Mouth::Small,
         _ => Mouth::Closed,
     };
-    if m == Mouth::Wide && matches!(expr, Expression::Happy | Expression::Laughing) { Mouth::OpenSmile } else { m }
+    if m == Mouth::Wide && matches!(expr, Expression::Happy | Expression::Laughing) {
+        Mouth::OpenSmile
+    } else {
+        m
+    }
 }
 
 #[cfg(test)]
@@ -221,7 +255,10 @@ mod tests {
     use super::*;
 
     fn eleven_like() -> Alignment {
-        Alignment::proportional("Bonjour à tous, voici une vidéo très courte sur Tobin IA.", 4.0)
+        Alignment::proportional(
+            "Bonjour à tous, voici une vidéo très courte sur Tobin IA.",
+            4.0,
+        )
     }
 
     #[test]

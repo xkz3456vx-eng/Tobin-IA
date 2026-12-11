@@ -23,7 +23,13 @@ pub enum Step {
 }
 
 impl Step {
-    pub const ALL: [Step; 5] = [Step::Validation, Step::Voice, Step::Narration, Step::Frames, Step::Check];
+    pub const ALL: [Step; 5] = [
+        Step::Validation,
+        Step::Voice,
+        Step::Narration,
+        Step::Frames,
+        Step::Check,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Step::Validation => "Validation du storyboard",
@@ -39,8 +45,15 @@ pub enum Event {
     Started(Step),
     Done(Step),
     Log(String),
-    Frames { done: usize, total: usize },
-    Preview { width: u32, height: u32, rgba: Vec<u8> },
+    Frames {
+        done: usize,
+        total: usize,
+    },
+    Preview {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
 }
 
 pub struct Options {
@@ -76,8 +89,21 @@ pub fn downscale(rgba: &[u8], w: u32, h: u32, factor: u32) -> (u32, u32, Vec<u8>
     (nw, nh, out)
 }
 
-pub fn produce(sb: &Storyboard, voice: &Voice, ff: &Ff, opt: &Options, cancel: &AtomicBool, on: &mut dyn FnMut(Event)) -> Result<Output> {
-    let check_cancel = || if cancel.load(Ordering::Relaxed) { Err(StudioError::Cancelled) } else { Ok(()) };
+pub fn produce(
+    sb: &Storyboard,
+    voice: &Voice,
+    ff: &Ff,
+    opt: &Options,
+    cancel: &AtomicBool,
+    on: &mut dyn FnMut(Event),
+) -> Result<Output> {
+    let check_cancel = || {
+        if cancel.load(Ordering::Relaxed) {
+            Err(StudioError::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
 
     on(Event::Started(Step::Validation));
     validate::check_storyboard(sb).map_err(StudioError::Validation)?;
@@ -98,7 +124,11 @@ pub fn produce(sb: &Storyboard, voice: &Voice, ff: &Ff, opt: &Options, cancel: &
             "Scène {}/{} : {dur:.2} s{}",
             i + 1,
             sb.scenes.len(),
-            if a.billed_chars > 0 { format!(", {} caractères envoyés à ElevenLabs", a.billed_chars) } else { " (cache ou voix de test)".into() }
+            if a.billed_chars > 0 {
+                format!(", {} caractères envoyés à ElevenLabs", a.billed_chars)
+            } else {
+                " (cache ou voix de test)".into()
+            }
         )));
         billed += a.billed_chars;
         files.push(a.path);
@@ -117,7 +147,11 @@ pub fn produce(sb: &Storyboard, voice: &Voice, ff: &Ff, opt: &Options, cancel: &
     let work = opt.out.with_extension("work");
     std::fs::create_dir_all(&work)?;
     let narration = work.join("narration.wav");
-    let pads: Vec<(PathBuf, f64)> = files.into_iter().zip(&comp.timings).map(|(f, t)| (f, t.dur)).collect();
+    let pads: Vec<(PathBuf, f64)> = files
+        .into_iter()
+        .zip(&comp.timings)
+        .map(|(f, t)| (f, t.dur))
+        .collect();
     ff.narration_track(&pads, &narration, opt.loudnorm)?;
     on(Event::Log(format!("Durée totale : {total_s:.2} s")));
     on(Event::Done(Step::Narration));
@@ -132,16 +166,25 @@ pub fn produce(sb: &Storyboard, voice: &Voice, ff: &Ff, opt: &Options, cancel: &
         let mut stdin = child.stdin.take().unwrap();
         for chunk in (0..total).collect::<Vec<_>>().chunks(16) {
             check_cancel()?;
-            let frames: Vec<Result<Vec<u8>>> = chunk.par_iter().map(|&n| raster::render(&comp.frame_svg(n as f64 / opt.fps as f64), w, h)).collect();
+            let frames: Vec<Result<Vec<u8>>> = chunk
+                .par_iter()
+                .map(|&n| raster::render(&comp.frame_svg(n as f64 / opt.fps as f64), w, h))
+                .collect();
             for f in frames {
-                stdin.write_all(&f?).map_err(|_| StudioError::Ffmpeg(read_log(&log)))?;
+                stdin
+                    .write_all(&f?)
+                    .map_err(|_| StudioError::Ffmpeg(read_log(&log)))?;
             }
             let done = chunk.last().unwrap() + 1;
             on(Event::Frames { done, total });
             if chunk[0] % 32 == 0 {
                 let last = raster::render(&comp.frame_svg(chunk[0] as f64 / opt.fps as f64), w, h)?;
                 let (pw, ph, px) = downscale(&last, w, h, 4);
-                on(Event::Preview { width: pw, height: ph, rgba: px });
+                on(Event::Preview {
+                    width: pw,
+                    height: ph,
+                    rgba: px,
+                });
             }
         }
         Ok(())
@@ -165,32 +208,63 @@ pub fn produce(sb: &Storyboard, voice: &Voice, ff: &Ff, opt: &Options, cancel: &
     let probe = ff.probe(&opt.out)?;
     let mut problems = Vec::new();
     if (probe.width, probe.height) != (w, h) {
-        problems.push(format!("dimensions {}×{} au lieu de {w}×{h}", probe.width, probe.height));
+        problems.push(format!(
+            "dimensions {}×{} au lieu de {w}×{h}",
+            probe.width, probe.height
+        ));
     }
     if probe.video_codec != "h264" || probe.audio_codec != "aac" {
-        problems.push(format!("codecs {}/{} au lieu de h264/aac", probe.video_codec, probe.audio_codec));
+        problems.push(format!(
+            "codecs {}/{} au lieu de h264/aac",
+            probe.video_codec, probe.audio_codec
+        ));
     }
     if (probe.duration - total_s).abs() > 0.2 {
-        problems.push(format!("durée {:.2} s au lieu de {total_s:.2} s", probe.duration));
+        problems.push(format!(
+            "durée {:.2} s au lieu de {total_s:.2} s",
+            probe.duration
+        ));
     }
     if !problems.is_empty() {
-        return Err(StudioError::Ffmpeg(format!("contrôle FFprobe échoué : {}", problems.join(", "))));
+        return Err(StudioError::Ffmpeg(format!(
+            "contrôle FFprobe échoué : {}",
+            problems.join(", ")
+        )));
     }
-    on(Event::Log(format!("FFprobe : {}×{}, {} + {}, {:.2} s", probe.width, probe.height, probe.video_codec, probe.audio_codec, probe.duration)));
+    on(Event::Log(format!(
+        "FFprobe : {}×{}, {} + {}, {:.2} s",
+        probe.width, probe.height, probe.video_codec, probe.audio_codec, probe.duration
+    )));
     on(Event::Done(Step::Check));
-    Ok(Output { mp4: opt.out.clone(), srt: srt_path, probe, expected_duration: total_s, billed_chars: billed })
+    Ok(Output {
+        mp4: opt.out.clone(),
+        srt: srt_path,
+        probe,
+        expected_duration: total_s,
+        billed_chars: billed,
+    })
 }
 
 /// Default output path of a project video.
 pub fn output_path(dir: &Path, title: &str, format: Format) -> PathBuf {
     let slug: String = title
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .split('-')
         .filter(|s| !s.is_empty())
         .take(8)
         .collect::<Vec<_>>()
         .join("-");
-    dir.join(format!("{}_{}.mp4", if slug.is_empty() { "video" } else { &slug }, format.tag()))
+    dir.join(format!(
+        "{}_{}.mp4",
+        if slug.is_empty() { "video" } else { &slug },
+        format.tag()
+    ))
 }

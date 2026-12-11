@@ -11,15 +11,23 @@ use studio_core::timeline::{self, SceneTiming};
 pub const LOGO_SVG: &str = include_str!("../../../assets/brand/logo-tobin-ia.svg");
 
 pub fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// The official logo, unchanged, with its gradient ids prefixed so it can appear several times.
 pub fn logo(prefix: &str, x: f64, y: f64, width: f64, opacity: f64) -> String {
     let start = LOGO_SVG.find('>').unwrap() + 1;
     let end = LOGO_SVG.rfind("</svg>").unwrap();
-    let inner = LOGO_SVG[start..end].replace("id=\"", &format!("id=\"{prefix}")).replace("url(#", &format!("url(#{prefix}"));
-    format!(r#"<g transform="translate({x:.1},{y:.1}) scale({:.4})" opacity="{opacity}">{inner}</g>"#, width / 400.0)
+    let inner = LOGO_SVG[start..end]
+        .replace("id=\"", &format!("id=\"{prefix}"))
+        .replace("url(#", &format!("url(#{prefix}"));
+    format!(
+        r#"<g transform="translate({x:.1},{y:.1}) scale({:.4})" opacity="{opacity}">{inner}</g>"#,
+        width / 400.0
+    )
 }
 
 fn wrap_text(text: &str, max: usize) -> Vec<String> {
@@ -50,7 +58,9 @@ fn text_lines(lines: &[String], x: f64, y: f64, size: f64, fill: &str, family: &
 fn rng(seed: u64) -> impl FnMut() -> f64 {
     let mut s = seed;
     move || {
-        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (s >> 33) as f64 / (1u64 << 31) as f64
     }
 }
@@ -60,36 +70,139 @@ fn background(bg: &Background, w: f64, h: f64, p: &str) -> String {
     let pick = |light: &'static str, darkc: &'static str| if dark { darkc } else { light };
     let mut s = String::new();
     let rect = |s: &mut String, x: f64, y: f64, rw: f64, rh: f64, rx: f64, fill: &str| {
-        let _ = write!(s, r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{fill}"/>"#, x * w, y * h, rw * w, rh * h, rx * w);
+        let _ = write!(
+            s,
+            r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{fill}"/>"#,
+            x * w,
+            y * h,
+            rw * w,
+            rh * h,
+            rx * w
+        );
     };
     let grad = |s: &mut String, id: &str, a: &str, b: &str| {
-        let _ = write!(s, r#"<defs><linearGradient id="{p}{id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#{p}{id})"/>"#);
+        let _ = write!(
+            s,
+            r#"<defs><linearGradient id="{p}{id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#{p}{id})"/>"#
+        );
     };
     match bg.preset {
         Preset::BureauIa => {
             rect(&mut s, 0.0, 0.0, 1.0, 1.0, 0.0, pick("#EEF2FD", "#0B1433"));
-            rect(&mut s, 0.06, 0.12, 0.3, 0.2, 0.01, pick("#CBD5F5", "#1B2A66"));
-            rect(&mut s, 0.075, 0.13, 0.27, 0.18, 0.005, pick("#AECFFF", "#071033"));
-            rect(&mut s, 0.205, 0.13, 0.01, 0.18, 0.0, pick("#CBD5F5", "#1B2A66"));
-            rect(&mut s, 0.0, 0.78, 1.0, 0.22, 0.0, pick("#CBD5F5", "#071033"));
-            rect(&mut s, 0.0, 0.775, 1.0, 0.01, 0.0, pick("#A9B4D0", "#1B2A66"));
-            rect(&mut s, 0.58, 0.6, 0.4, 0.022, 0.006, pick("#9AA8D8", "#1B2A66"));
-            rect(&mut s, 0.6, 0.622, 0.02, 0.16, 0.0, pick("#9AA8D8", "#1B2A66"));
-            rect(&mut s, 0.94, 0.622, 0.02, 0.16, 0.0, pick("#9AA8D8", "#1B2A66"));
+            rect(
+                &mut s,
+                0.06,
+                0.12,
+                0.3,
+                0.2,
+                0.01,
+                pick("#CBD5F5", "#1B2A66"),
+            );
+            rect(
+                &mut s,
+                0.075,
+                0.13,
+                0.27,
+                0.18,
+                0.005,
+                pick("#AECFFF", "#071033"),
+            );
+            rect(
+                &mut s,
+                0.205,
+                0.13,
+                0.01,
+                0.18,
+                0.0,
+                pick("#CBD5F5", "#1B2A66"),
+            );
+            rect(
+                &mut s,
+                0.0,
+                0.78,
+                1.0,
+                0.22,
+                0.0,
+                pick("#CBD5F5", "#071033"),
+            );
+            rect(
+                &mut s,
+                0.0,
+                0.775,
+                1.0,
+                0.01,
+                0.0,
+                pick("#A9B4D0", "#1B2A66"),
+            );
+            rect(
+                &mut s,
+                0.58,
+                0.6,
+                0.4,
+                0.022,
+                0.006,
+                pick("#9AA8D8", "#1B2A66"),
+            );
+            rect(
+                &mut s,
+                0.6,
+                0.622,
+                0.02,
+                0.16,
+                0.0,
+                pick("#9AA8D8", "#1B2A66"),
+            );
+            rect(
+                &mut s,
+                0.94,
+                0.622,
+                0.02,
+                0.16,
+                0.0,
+                pick("#9AA8D8", "#1B2A66"),
+            );
             rect(&mut s, 0.7, 0.47, 0.2, 0.12, 0.01, "#1A1A2E");
             rect(&mut s, 0.71, 0.48, 0.18, 0.1, 0.006, "#2A6DFF");
             rect(&mut s, 0.785, 0.59, 0.03, 0.012, 0.0, "#1A1A2E");
-            let _ = write!(s, r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#00D4FF" opacity="0.18"/>"##, 0.8 * w, 0.53 * h, 0.16 * w);
+            let _ = write!(
+                s,
+                r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#00D4FF" opacity="0.18"/>"##,
+                0.8 * w,
+                0.53 * h,
+                0.16 * w
+            );
             rect(&mut s, 0.07, 0.68, 0.08, 0.1, 0.01, "#E8A33D");
             for (dx, dy, r) in [(0.0, -0.03, 0.05), (-0.035, -0.0, 0.04), (0.035, 0.0, 0.04)] {
-                let _ = write!(s, r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#3C8C52"/>"##, (0.11 + dx) * w, (0.66 + dy) * h, r * w);
+                let _ = write!(
+                    s,
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#3C8C52"/>"##,
+                    (0.11 + dx) * w,
+                    (0.66 + dy) * h,
+                    r * w
+                );
             }
         }
         Preset::SalleFormation => {
             rect(&mut s, 0.0, 0.0, 1.0, 1.0, 0.0, pick("#E8EEFF", "#0B1433"));
-            rect(&mut s, 0.06, 0.13, 0.5, 0.22, 0.01, pick("#FFFFFF", "#1B2A66"));
+            rect(
+                &mut s,
+                0.06,
+                0.13,
+                0.5,
+                0.22,
+                0.01,
+                pick("#FFFFFF", "#1B2A66"),
+            );
             for i in 0..4 {
-                rect(&mut s, 0.1, 0.17 + i as f64 * 0.04, 0.3 - i as f64 * 0.05, 0.008, 0.004, pick("#A9B4D0", "#7A9CFF"));
+                rect(
+                    &mut s,
+                    0.1,
+                    0.17 + i as f64 * 0.04,
+                    0.3 - i as f64 * 0.05,
+                    0.008,
+                    0.004,
+                    pick("#A9B4D0", "#7A9CFF"),
+                );
             }
             rect(&mut s, 0.64, 0.1, 0.3, 0.2, 0.0, pick("#F5F7FF", "#071033"));
             rect(&mut s, 0.64, 0.09, 0.3, 0.012, 0.0, "#718096");
@@ -106,76 +219,174 @@ fn background(bg: &Background, w: f64, h: f64, p: &str) -> String {
             let grid = pick("#CBD5F5", "#1B2A66");
             let mut x = 0.0;
             while x < w {
-                let _ = write!(s, r#"<rect x="{x}" y="0" width="1.5" height="{h}" fill="{grid}"/>"#);
+                let _ = write!(
+                    s,
+                    r#"<rect x="{x}" y="0" width="1.5" height="{h}" fill="{grid}"/>"#
+                );
                 x += step;
             }
             let mut y = 0.0;
             while y < h {
-                let _ = write!(s, r#"<rect x="0" y="{y}" width="{w}" height="1.5" fill="{grid}"/>"#);
+                let _ = write!(
+                    s,
+                    r#"<rect x="0" y="{y}" width="{w}" height="1.5" fill="{grid}"/>"#
+                );
                 y += step;
             }
             let mut r = rng(7);
-            for (x, y, ww, hh) in [(0.05, 0.08, 0.5, 0.2), (0.5, 0.3, 0.45, 0.18), (0.08, 0.52, 0.4, 0.16)] {
+            for (x, y, ww, hh) in [
+                (0.05, 0.08, 0.5, 0.2),
+                (0.5, 0.3, 0.45, 0.18),
+                (0.08, 0.52, 0.4, 0.16),
+            ] {
                 rect(&mut s, x, y, ww, hh, 0.012, pick("#FFFFFF", "#071033"));
                 rect(&mut s, x, y, ww, 0.025, 0.012, pick("#CBD5F5", "#1B2A66"));
                 for (i, c) in ["#E5484D", "#E8A33D", "#3C8C52"].iter().enumerate() {
-                    let _ = write!(s, r#"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{c}"/>"#, (x + 0.02 + i as f64 * 0.025) * w, (y + 0.0125) * h, 0.007 * w);
+                    let _ = write!(
+                        s,
+                        r#"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{c}"/>"#,
+                        (x + 0.02 + i as f64 * 0.025) * w,
+                        (y + 0.0125) * h,
+                        0.007 * w
+                    );
                 }
                 let mut ly = y + 0.045;
                 while ly < y + hh - 0.02 {
                     let indent = (r() * 3.0).floor() * 0.03;
                     let len = 0.08 + r() * (ww - 0.15 - indent);
-                    rect(&mut s, x + 0.03 + indent, ly, len, 0.009, 0.004, if r() > 0.6 { "#00D4FF" } else { "#7A9CFF" });
+                    rect(
+                        &mut s,
+                        x + 0.03 + indent,
+                        ly,
+                        len,
+                        0.009,
+                        0.004,
+                        if r() > 0.6 { "#00D4FF" } else { "#7A9CFF" },
+                    );
                     ly += 0.022;
                 }
             }
         }
         Preset::ReseauNeuronal => {
-            grad(&mut s, "bg", pick("#EEF2FD", "#030716"), pick("#D6E0FB", "#071033"));
+            grad(
+                &mut s,
+                "bg",
+                pick("#EEF2FD", "#030716"),
+                pick("#D6E0FB", "#071033"),
+            );
             let mut r = rng(42);
-            let nodes: Vec<(f64, f64, f64)> = (0..34).map(|_| (r() * w, r() * h, 4.0 + r() * 10.0)).collect();
+            let nodes: Vec<(f64, f64, f64)> = (0..34)
+                .map(|_| (r() * w, r() * h, 4.0 + r() * 10.0))
+                .collect();
             for (i, a) in nodes.iter().enumerate() {
                 for b in &nodes[i + 1..] {
                     let d = ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
                     if d < 0.3 * w {
-                        let _ = write!(s, r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#2A6DFF" stroke-width="2" opacity="{:.2}"/>"##, a.0, a.1, b.0, b.1, 0.5 * (1.0 - d / (0.3 * w)));
+                        let _ = write!(
+                            s,
+                            r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#2A6DFF" stroke-width="2" opacity="{:.2}"/>"##,
+                            a.0,
+                            a.1,
+                            b.0,
+                            b.1,
+                            0.5 * (1.0 - d / (0.3 * w))
+                        );
                     }
                 }
             }
             for (i, (x, y, rad)) in nodes.iter().enumerate() {
                 let c = if i % 3 == 0 { "#00D4FF" } else { "#2A6DFF" };
-                let _ = write!(s, r#"<circle cx="{x:.1}" cy="{y:.1}" r="{:.1}" fill="{c}" opacity="0.18"/><circle cx="{x:.1}" cy="{y:.1}" r="{rad:.1}" fill="{c}"/>"#, rad * 3.0);
+                let _ = write!(
+                    s,
+                    r#"<circle cx="{x:.1}" cy="{y:.1}" r="{:.1}" fill="{c}" opacity="0.18"/><circle cx="{x:.1}" cy="{y:.1}" r="{rad:.1}" fill="{c}"/>"#,
+                    rad * 3.0
+                );
             }
         }
         Preset::PlateauStudio => {
-            grad(&mut s, "bg", pick("#2A6DFF", "#0040FF"), pick("#0040FF", "#001E9E"));
+            grad(
+                &mut s,
+                "bg",
+                pick("#2A6DFF", "#0040FF"),
+                pick("#0040FF", "#001E9E"),
+            );
             for i in 0..4 {
                 let x = (-0.2 + i as f64 * 0.35) * w;
-                let _ = write!(s, r##"<polygon points="{:.1},0 {:.1},0 {:.1},{h} {:.1},{h}" fill="#FFFFFF" opacity="0.07"/>"##, x, x + 0.12 * w, x + 0.45 * w, x + 0.3 * w);
+                let _ = write!(
+                    s,
+                    r##"<polygon points="{:.1},0 {:.1},0 {:.1},{h} {:.1},{h}" fill="#FFFFFF" opacity="0.07"/>"##,
+                    x,
+                    x + 0.12 * w,
+                    x + 0.45 * w,
+                    x + 0.3 * w
+                );
             }
-            let _ = write!(s, r##"<ellipse cx="{:.1}" cy="{:.1}" rx="{:.1}" ry="{:.1}" fill="#001E9E" opacity="0.6"/><ellipse cx="{:.1}" cy="{:.1}" rx="{:.1}" ry="{:.1}" fill="#AECFFF" opacity="0.15"/>"##,
-                0.5 * w, 0.9 * h, 0.8 * w, 0.14 * h, 0.5 * w, 0.85 * h, 0.4 * w, 0.03 * h);
+            let _ = write!(
+                s,
+                r##"<ellipse cx="{:.1}" cy="{:.1}" rx="{:.1}" ry="{:.1}" fill="#001E9E" opacity="0.6"/><ellipse cx="{:.1}" cy="{:.1}" rx="{:.1}" ry="{:.1}" fill="#AECFFF" opacity="0.15"/>"##,
+                0.5 * w,
+                0.9 * h,
+                0.8 * w,
+                0.14 * h,
+                0.5 * w,
+                0.85 * h,
+                0.4 * w,
+                0.03 * h
+            );
         }
         Preset::ToitsRose => {
-            grad(&mut s, "sky", pick("#BFD7FF", "#071033"), pick("#FDE7D9", "#3B2A5A"));
-            let _ = write!(s, r#"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/>"#, 0.78 * w, 0.14 * h, 0.07 * w.min(h) * 1.6, pick("#FFD54A", "#F5F7FF"));
+            grad(
+                &mut s,
+                "sky",
+                pick("#BFD7FF", "#071033"),
+                pick("#FDE7D9", "#3B2A5A"),
+            );
+            let _ = write!(
+                s,
+                r#"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/>"#,
+                0.78 * w,
+                0.14 * h,
+                0.07 * w.min(h) * 1.6,
+                pick("#FFD54A", "#F5F7FF")
+            );
             let mut r = rng(3);
             for (row, base, col) in [(0, 0.66, "#C46F59"), (1, 0.74, "#D9826B")] {
                 let mut x = -0.05 * w;
                 while x < w {
                     let bw = (0.12 + r() * 0.12) * w;
                     let top = (base - 0.04 - r() * 0.06) * h;
-                    let _ = write!(s, r#"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1} {:.1},{h} {:.1},{h}" fill="{col}"/>"#,
-                        x, top + 0.03 * h, x + bw / 2.0, top, x + bw, top + 0.03 * h, x + bw, x);
+                    let _ = write!(
+                        s,
+                        r#"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1} {:.1},{h} {:.1},{h}" fill="{col}"/>"#,
+                        x,
+                        top + 0.03 * h,
+                        x + bw / 2.0,
+                        top,
+                        x + bw,
+                        top + 0.03 * h,
+                        x + bw,
+                        x
+                    );
                     if row == 1 {
-                        rect(&mut s, (x + bw * 0.3) / w, (top + 0.06 * h) / h, 0.025, 0.02, 0.0, pick("#FDE7D9", "#E8A33D"));
+                        rect(
+                            &mut s,
+                            (x + bw * 0.3) / w,
+                            (top + 0.06 * h) / h,
+                            0.025,
+                            0.02,
+                            0.0,
+                            pick("#FDE7D9", "#E8A33D"),
+                        );
                     }
                     x += bw * 0.92;
                 }
             }
         }
         Preset::FondUni => {
-            let c = bg.color.clone().unwrap_or_else(|| pick("#EEF2FD", "#071033").to_owned());
+            let c = bg
+                .color
+                .clone()
+                .unwrap_or_else(|| pick("#EEF2FD", "#071033").to_owned());
             let _ = write!(s, r#"<rect width="{w}" height="{h}" fill="{}"/>"#, esc(&c));
         }
     }
@@ -184,7 +395,19 @@ fn background(bg: &Background, w: f64, h: f64, p: &str) -> String {
 
 fn prop(kind: PropType, text: Option<&str>, color: Option<&str>, p: &str) -> String {
     let main = |d: &'static str| color.map(esc).unwrap_or_else(|| d.to_owned());
-    let label = |max: usize, size: f64, y: f64| text.map(|t| text_lines(&wrap_text(t, max).into_iter().take(3).collect::<Vec<_>>(), 0.0, y, size, "#1A1A2E", "Inter")).unwrap_or_default();
+    let label = |max: usize, size: f64, y: f64| {
+        text.map(|t| {
+            text_lines(
+                &wrap_text(t, max).into_iter().take(3).collect::<Vec<_>>(),
+                0.0,
+                y,
+                size,
+                "#1A1A2E",
+                "Inter",
+            )
+        })
+        .unwrap_or_default()
+    };
     match kind {
         PropType::Laptop => format!(r##"<rect x="-80" y="-72" width="160" height="104" rx="10" fill="#1A1A2E"/><rect x="-70" y="-62" width="140" height="84" rx="4" fill="{}"/><path d="M-98 34 h196 l-14 20 h-168z" fill="#CBD5F5"/>"##, main("#2A6DFF")),
         PropType::Phone => format!(r##"<rect x="-42" y="-82" width="84" height="164" rx="16" fill="#1A1A2E"/><rect x="-34" y="-68" width="68" height="132" rx="6" fill="{}"/><circle cx="0" cy="72" r="5" fill="#718096"/>"##, main("#7A9CFF")),
@@ -245,7 +468,14 @@ fn ease(e: Option<Easing>, p: f64) -> f64 {
 }
 
 fn effects(s: &Scene, target: Target, f: f64, w: f64, h: f64) -> Fx {
-    let mut x = Fx { dx: 0.0, dy: 0.0, scale: 1.0, rot: 0.0, opacity: 1.0, reveal: 1.0 };
+    let mut x = Fx {
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
+        rot: 0.0,
+        opacity: 1.0,
+        reveal: 1.0,
+    };
     for a in s.animations.iter().filter(|a| a.target() == Some(target)) {
         let p = ((f - a.start) / (a.end - a.start)).clamp(0.0, 1.0);
         let e = ease(a.easing, p);
@@ -259,9 +489,21 @@ fn effects(s: &Scene, target: Target, f: f64, w: f64, h: f64) -> Fx {
         match a.kind {
             AnimType::FadeIn => x.opacity *= e,
             AnimType::FadeOut => x.opacity *= 1.0 - e,
-            AnimType::SlideIn => { x.dx += ox * (1.0 - e); x.dy += oy * (1.0 - e); }
-            AnimType::SlideOut => { x.dx += ox * e; x.dy += oy * e; }
-            AnimType::Pop => x.scale *= if p < 0.6 { 1.15 * p / 0.6 } else { 1.15 - 0.15 * (p - 0.6) / 0.4 },
+            AnimType::SlideIn => {
+                x.dx += ox * (1.0 - e);
+                x.dy += oy * (1.0 - e);
+            }
+            AnimType::SlideOut => {
+                x.dx += ox * e;
+                x.dy += oy * e;
+            }
+            AnimType::Pop => {
+                x.scale *= if p < 0.6 {
+                    1.15 * p / 0.6
+                } else {
+                    1.15 - 0.15 * (p - 0.6) / 0.4
+                }
+            }
             AnimType::Bounce if during => x.dy -= (p * PI * 3.0).sin().abs() * 0.04 * h * (1.0 - p),
             AnimType::Shake if during => x.dx += (p * PI * 12.0).sin() * 0.012 * w,
             AnimType::Wiggle if during => x.rot += (p * PI * 6.0).sin() * 8.0,
@@ -282,7 +524,13 @@ fn apply(content: String, fx: Fx, ax: f64, ay: f64) -> String {
     }
     format!(
         r#"<g transform="translate({:.2},{:.2}) rotate({:.2}) scale({:.4}) translate({:.2},{:.2})" opacity="{:.3}">{content}</g>"#,
-        ax + fx.dx, ay + fx.dy, fx.rot, fx.scale, -ax, -ay, fx.opacity.min(1.0)
+        ax + fx.dx,
+        ay + fx.dy,
+        fx.rot,
+        fx.scale,
+        -ax,
+        -ay,
+        fx.opacity.min(1.0)
     )
 }
 
@@ -300,7 +548,12 @@ pub struct Composition {
 
 impl Composition {
     /// `audio`: duration and alignment of each scene's narration (alignment `None` = proportional fallback).
-    pub fn new(sb: Storyboard, format: Format, audio: Vec<(f64, Option<Alignment>)>, subtitles: bool) -> Self {
+    pub fn new(
+        sb: Storyboard,
+        format: Format,
+        audio: Vec<(f64, Option<Alignment>)>,
+        subtitles: bool,
+    ) -> Self {
         let durs: Vec<f64> = audio.iter().map(|a| a.0).collect();
         let timings = timeline::compute(&sb, &durs);
         let aligns: Vec<Alignment> = audio
@@ -308,14 +561,30 @@ impl Composition {
             .zip(&sb.scenes)
             .map(|((d, al), s)| al.unwrap_or_else(|| Alignment::proportional(&s.narration, d)))
             .collect();
-        let all_words: Vec<_> = aligns.iter().zip(&timings).flat_map(|(a, t)| words(a, t.start)).collect();
+        let all_words: Vec<_> = aligns
+            .iter()
+            .zip(&timings)
+            .flat_map(|(a, t)| words(a, t.start))
+            .collect();
         let captions = captions(&all_words, format);
-        Self { sb, format, timings, aligns, captions, subtitles, watermark: true }
+        Self {
+            sb,
+            format,
+            timings,
+            aligns,
+            captions,
+            subtitles,
+            watermark: true,
+        }
     }
 
     /// Layout before any audio exists (14 characters per second).
     pub fn estimate(sb: Storyboard, format: Format) -> Self {
-        let audio = sb.scenes.iter().map(|s| (timeline::estimate_audio_s(&s.narration), None)).collect();
+        let audio = sb
+            .scenes
+            .iter()
+            .map(|s| (timeline::estimate_audio_s(&s.narration), None))
+            .collect();
         Self::new(sb, format, audio, true)
     }
 
@@ -329,7 +598,10 @@ impl Composition {
     }
 
     fn scene_index(&self, t: f64) -> usize {
-        self.timings.iter().rposition(|tm| tm.start <= t).unwrap_or(0)
+        self.timings
+            .iter()
+            .rposition(|tm| tm.start <= t)
+            .unwrap_or(0)
     }
 
     fn scene_layer(&self, i: usize, local: f64, t: f64, p: &str) -> String {
@@ -340,13 +612,32 @@ impl Composition {
         let f = (local / tm.dur).clamp(0.0, 1.0);
         let mut out = String::with_capacity(20_000);
 
-        out.push_str(&apply(background(&s.background, w, h, p), effects(s, Target::Background, f, w, h), w / 2.0, h / 2.0));
+        out.push_str(&apply(
+            background(&s.background, w, h, p),
+            effects(s, Target::Background, f, w, h),
+            w / 2.0,
+            h / 2.0,
+        ));
 
-        let (lw, cy) = if vertical { (0.70 * w, 0.42 * h) } else { (0.38 * w, 0.42 * h) };
-        let opacity = if s.background.variant == Variant::Sombre { 0.18 } else { 0.12 };
+        let (lw, cy) = if vertical {
+            (0.70 * w, 0.42 * h)
+        } else {
+            (0.38 * w, 0.42 * h)
+        };
+        let opacity = if s.background.variant == Variant::Sombre {
+            0.18
+        } else {
+            0.12
+        };
         let float = (TAU * t / 6.0).sin() * 6.0 * w.min(h) / 1080.0;
         if self.watermark {
-            out.push_str(&logo(&format!("{p}wm-"), (w - lw) / 2.0, cy - lw / 2.0 + float, lw, opacity));
+            out.push_str(&logo(
+                &format!("{p}wm-"),
+                (w - lw) / 2.0,
+                cy - lw / 2.0 + float,
+                lw,
+                opacity,
+            ));
         }
 
         let unit = w.min(h) / 1080.0;
@@ -355,23 +646,53 @@ impl Composition {
             let (px, py) = (pr.x * w, pr.y * h);
             let body = if pr.kind == PropType::TitleCard {
                 let size = if vertical { 76.0 } else { 70.0 } * unit * pr.scale.min(1.5);
-                let lines = wrap_text(pr.text.as_deref().unwrap_or(&self.sb.title), if vertical { 16 } else { 28 });
+                let lines = wrap_text(
+                    pr.text.as_deref().unwrap_or(&self.sb.title),
+                    if vertical { 16 } else { 28 },
+                );
                 let ch = size * 1.2 * lines.len() as f64 + size * 1.4;
-                let c = pr.color.as_deref().map(esc).unwrap_or_else(|| "#0040FF".into());
-                format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{ch:.1}" rx="{:.1}" fill="{c}"/>{}"#, px - 0.42 * w, py - ch / 2.0, 0.84 * w, 32.0 * unit, text_lines(&lines, px, py, size, "#FFFFFF", "Space Grotesk"))
+                let c = pr
+                    .color
+                    .as_deref()
+                    .map(esc)
+                    .unwrap_or_else(|| "#0040FF".into());
+                format!(
+                    r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{ch:.1}" rx="{:.1}" fill="{c}"/>{}"#,
+                    px - 0.42 * w,
+                    py - ch / 2.0,
+                    0.84 * w,
+                    32.0 * unit,
+                    text_lines(&lines, px, py, size, "#FFFFFF", "Space Grotesk")
+                )
             } else {
-                let mut inner = prop(pr.kind, pr.text.as_deref(), pr.color.as_deref(), &format!("{p}p{j}-"));
+                let mut inner = prop(
+                    pr.kind,
+                    pr.text.as_deref(),
+                    pr.color.as_deref(),
+                    &format!("{p}p{j}-"),
+                );
                 if fx.reveal < 1.0 {
-                    inner = format!(r#"<g transform="translate(-100,0) scale({:.4},1) translate(100,0)">{inner}</g>"#, fx.reveal.max(0.001));
+                    inner = format!(
+                        r#"<g transform="translate(-100,0) scale({:.4},1) translate(100,0)">{inner}</g>"#,
+                        fx.reveal.max(0.001)
+                    );
                 }
-                format!(r#"<g transform="translate({px:.1},{py:.1}) rotate({:.1}) scale({:.4})">{inner}</g>"#, pr.rotation_deg.unwrap_or(0.0), pr.scale * unit)
+                format!(
+                    r#"<g transform="translate({px:.1},{py:.1}) rotate({:.1}) scale({:.4})">{inner}</g>"#,
+                    pr.rotation_deg.unwrap_or(0.0),
+                    pr.scale * unit
+                )
             };
             out.push_str(&apply(body, fx, px, py));
         }
 
         let c = &s.character;
         if c.visible {
-            let prev = i.checked_sub(1).map(|k| &self.sb.scenes[k].character).filter(|pc| pc.visible).map(|pc| pc.pose);
+            let prev = i
+                .checked_sub(1)
+                .map(|k| &self.sb.scenes[k].character)
+                .filter(|pc| pc.visible)
+                .map(|pc| pc.pose);
             let speaking = local < tm.audio_dur;
             let (angles, body_dy, lift, legs) = rig::pose_state(c.pose, prev, local, speaking);
             let st = CharState {
@@ -387,8 +708,16 @@ impl Composition {
             let k = c.scale * if vertical { 0.55 } else { 0.75 } * h / 700.0;
             let (fx_, fy) = (c.x * w, c.y * h);
             let sx = if c.flip { -k } else { k };
-            let body = format!(r#"<g transform="translate({fx_:.1},{fy:.1}) scale({sx:.4},{k:.4}) translate(-200,-690)">{}</g>"#, rig::character_svg(&st));
-            out.push_str(&apply(body, effects(s, Target::Character, f, w, h), fx_, fy));
+            let body = format!(
+                r#"<g transform="translate({fx_:.1},{fy:.1}) scale({sx:.4},{k:.4}) translate(-200,-690)">{}</g>"#,
+                rig::character_svg(&st)
+            );
+            out.push_str(&apply(
+                body,
+                effects(s, Target::Character, f, w, h),
+                fx_,
+                fy,
+            ));
         }
 
         if let Some(text) = s.on_screen_text.as_deref().filter(|t| !t.is_empty()) {
@@ -401,7 +730,13 @@ impl Composition {
             let shown: String = text.chars().take((fx.reveal * n).ceil() as usize).collect();
             let body = format!(
                 r##"<rect x="{:.1}" y="{:.1}" width="{width:.1}" height="{:.1}" rx="{:.1}" fill="#0040FF"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{size:.1}" fill="#FFFFFF">{}</text>"##,
-                (w - width) / 2.0, y - size * 0.95, size * 1.6, size * 0.5, w / 2.0, y + size * 0.33, esc(&shown)
+                (w - width) / 2.0,
+                y - size * 0.95,
+                size * 1.6,
+                size * 0.5,
+                w / 2.0,
+                y + size * 0.33,
+                esc(&shown)
             );
             out.push_str(&apply(body, Fx { reveal: 1.0, ..fx }, w / 2.0, y));
         }
@@ -409,7 +744,9 @@ impl Composition {
     }
 
     fn subtitles_svg(&self, t: f64) -> String {
-        let Some(c) = self.captions.iter().find(|c| c.start <= t && t < c.end) else { return String::new() };
+        let Some(c) = self.captions.iter().find(|c| c.start <= t && t < c.end) else {
+            return String::new();
+        };
         let (w, h) = self.size();
         let vertical = self.format == Format::Vertical;
         let size = if vertical { 64.0 } else { 48.0 };
@@ -424,13 +761,34 @@ impl Composition {
                 .iter()
                 .enumerate()
                 .map(|(k, wd)| {
-                    let fill = if Some(idx + k) == current { "#00D4FF" } else { "#FFFFFF" };
-                    format!(r#"<tspan fill="{fill}">{}{}</tspan>"#, if k > 0 { " " } else { "" }, esc(&wd.text))
+                    let fill = if Some(idx + k) == current {
+                        "#00D4FF"
+                    } else {
+                        "#FFFFFF"
+                    };
+                    format!(
+                        r#"<tspan fill="{fill}">{}{}</tspan>"#,
+                        if k > 0 { " " } else { "" },
+                        esc(&wd.text)
+                    )
                 })
                 .collect();
-            let plain: String = c.words[idx..idx + n].iter().map(|wd| esc(&wd.text)).collect::<Vec<_>>().join(" ");
-            let _ = write!(out, r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{size}" fill="#000" opacity="0.35">{plain}</text>"##, w / 2.0, y + 6.0);
-            let _ = write!(out, r##"<text x="{:.1}" y="{y:.1}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{size}" stroke="#030716" stroke-width="14" stroke-linejoin="round" paint-order="stroke">{spans}</text>"##, w / 2.0);
+            let plain: String = c.words[idx..idx + n]
+                .iter()
+                .map(|wd| esc(&wd.text))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let _ = write!(
+                out,
+                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{size}" fill="#000" opacity="0.35">{plain}</text>"##,
+                w / 2.0,
+                y + 6.0
+            );
+            let _ = write!(
+                out,
+                r##"<text x="{:.1}" y="{y:.1}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{size}" stroke="#030716" stroke-width="14" stroke-linejoin="round" paint-order="stroke">{spans}</text>"##,
+                w / 2.0
+            );
             y += lh;
             idx += n;
         }
@@ -439,7 +797,11 @@ impl Composition {
 
     fn wrap_svg(&self, body: &str) -> String {
         let (w, h) = self.size();
-        let badge_w = if self.format == Format::Vertical { 0.09 * w } else { 0.05 * w };
+        let badge_w = if self.format == Format::Vertical {
+            0.09 * w
+        } else {
+            0.05 * w
+        };
         let margin = 0.04 * w.min(h);
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" fill="#030716"/>{body}{}</svg>"##,
@@ -460,11 +822,32 @@ impl Composition {
             body = match self.sb.scenes[i].transition.kind {
                 TransitionType::Cut => body,
                 TransitionType::Fade => format!(r#"{body}<g opacity="{p:.3}">{next}</g>"#),
-                TransitionType::SlideLeft => format!(r#"<g transform="translate({:.1},0)">{body}</g><g transform="translate({:.1},0)">{next}</g>"#, -p * w, (1.0 - p) * w),
-                TransitionType::SlideUp => format!(r#"<g transform="translate(0,{:.1})">{body}</g><g transform="translate(0,{:.1})">{next}</g>"#, -p * h, (1.0 - p) * h),
+                TransitionType::SlideLeft => format!(
+                    r#"<g transform="translate({:.1},0)">{body}</g><g transform="translate({:.1},0)">{next}</g>"#,
+                    -p * w,
+                    (1.0 - p) * w
+                ),
+                TransitionType::SlideUp => format!(
+                    r#"<g transform="translate(0,{:.1})">{body}</g><g transform="translate(0,{:.1})">{next}</g>"#,
+                    -p * h,
+                    (1.0 - p) * h
+                ),
                 TransitionType::ZoomThrough => {
-                    let z = |s: f64| format!("translate({:.1},{:.1}) scale({s:.4}) translate({:.1},{:.1})", w / 2.0, h / 2.0, -w / 2.0, -h / 2.0);
-                    format!(r#"<g transform="{}" opacity="{:.3}">{body}</g><g transform="{}" opacity="{p:.3}">{next}</g>"#, z(1.0 + 0.5 * p), 1.0 - p, z(0.8 + 0.2 * p))
+                    let z = |s: f64| {
+                        format!(
+                            "translate({:.1},{:.1}) scale({s:.4}) translate({:.1},{:.1})",
+                            w / 2.0,
+                            h / 2.0,
+                            -w / 2.0,
+                            -h / 2.0
+                        )
+                    };
+                    format!(
+                        r#"<g transform="{}" opacity="{:.3}">{body}</g><g transform="{}" opacity="{p:.3}">{next}</g>"#,
+                        z(1.0 + 0.5 * p),
+                        1.0 - p,
+                        z(0.8 + 0.2 * p)
+                    )
                 }
             };
         }

@@ -25,7 +25,13 @@ pub struct SceneAudio {
 impl Voice {
     pub fn cache_key(&self, text: &str, style: VoiceStyle) -> String {
         let id = match self {
-            Voice::ElevenLabs(el) => serde_json::json!([el.cfg.voice_id, el.cfg.model_id, el.cfg.output_format, voice_settings(style)]).to_string(),
+            Voice::ElevenLabs(el) => serde_json::json!([
+                el.cfg.voice_id,
+                el.cfg.model_id,
+                el.cfg.output_format,
+                voice_settings(style)
+            ])
+            .to_string(),
             Voice::Test => "test-voice".into(),
         };
         let hash = Sha256::digest(format!("{id}\n{text}"));
@@ -33,25 +39,52 @@ impl Voice {
     }
 
     /// Audio of scene `i`, from the cache or generated.
-    pub fn scene_audio(&self, cache: &Path, sb: &Storyboard, i: usize, pron: &BTreeMap<String, String>) -> Result<SceneAudio> {
+    pub fn scene_audio(
+        &self,
+        cache: &Path,
+        sb: &Storyboard,
+        i: usize,
+        pron: &BTreeMap<String, String>,
+    ) -> Result<SceneAudio> {
         let text = clean_narration(&sb.scenes[i].narration, pron);
         let key = self.cache_key(&text, sb.scenes[i].style_voix);
         let path = cache.join(format!("{key}.audio"));
         let align_path = cache.join(format!("{key}.json"));
-        let read_align = || std::fs::read(&align_path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let read_align = || {
+            std::fs::read(&align_path)
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+        };
         if path.exists() {
-            return Ok(SceneAudio { path, alignment: read_align(), billed_chars: 0 });
+            return Ok(SceneAudio {
+                path,
+                alignment: read_align(),
+                billed_chars: 0,
+            });
         }
         std::fs::create_dir_all(cache)?;
         let (audio, alignment, billed_chars) = match self {
             Voice::ElevenLabs(el) => {
-                let neighbour = |j: Option<usize>| j.and_then(|j| sb.scenes.get(j)).map(|s| clean_narration(&s.narration, pron)).unwrap_or_default();
-                let t = el.tts(&text, sb.scenes[i].style_voix, &neighbour(i.checked_sub(1)), &neighbour(Some(i + 1)))?;
+                let neighbour = |j: Option<usize>| {
+                    j.and_then(|j| sb.scenes.get(j))
+                        .map(|s| clean_narration(&s.narration, pron))
+                        .unwrap_or_default()
+                };
+                let t = el.tts(
+                    &text,
+                    sb.scenes[i].style_voix,
+                    &neighbour(i.checked_sub(1)),
+                    &neighbour(Some(i + 1)),
+                )?;
                 (t.audio, t.alignment, text.chars().count())
             }
             Voice::Test => {
                 let dur = text.chars().count() as f64 / CHARS_PER_SECOND;
-                (silent_wav(dur), Some(Alignment::proportional(&text, dur)), 0)
+                (
+                    silent_wav(dur),
+                    Some(Alignment::proportional(&text, dur)),
+                    0,
+                )
             }
         };
         if let Some(a) = &alignment {
@@ -61,7 +94,11 @@ impl Voice {
         let tmp = path.with_extension("part");
         std::fs::write(&tmp, audio)?;
         std::fs::rename(&tmp, &path)?;
-        Ok(SceneAudio { path, alignment: alignment.or_else(read_align), billed_chars })
+        Ok(SceneAudio {
+            path,
+            alignment: alignment.or_else(read_align),
+            billed_chars,
+        })
     }
 }
 
@@ -73,10 +110,16 @@ pub fn silent_wav(seconds: f64) -> Vec<u8> {
     w.extend_from_slice(b"RIFF");
     w.extend_from_slice(&(36 + data_len).to_le_bytes());
     w.extend_from_slice(b"WAVEfmt ");
-    for v in [16u32] { w.extend_from_slice(&v.to_le_bytes()); }
-    for v in [1u16, 1] { w.extend_from_slice(&v.to_le_bytes()); }
-    for v in [rate, rate * 2] { w.extend_from_slice(&v.to_le_bytes()); }
-    for v in [2u16, 16] { w.extend_from_slice(&v.to_le_bytes()); }
+    w.extend_from_slice(&16u32.to_le_bytes());
+    for v in [1u16, 1] {
+        w.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [rate, rate * 2] {
+        w.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [2u16, 16] {
+        w.extend_from_slice(&v.to_le_bytes());
+    }
     w.extend_from_slice(b"data");
     w.extend_from_slice(&data_len.to_le_bytes());
     w.resize(44 + data_len as usize, 0);
@@ -89,9 +132,18 @@ pub mod demo {
 
     pub const STORYBOARD: &str = include_str!("../../../examples/demo/storyboard.json");
     const AUDIO: [(&[u8], &str); 3] = [
-        (include_bytes!("../../../examples/demo/audio/s01.mp3"), include_str!("../../../examples/demo/audio/s01.json")),
-        (include_bytes!("../../../examples/demo/audio/s02.mp3"), include_str!("../../../examples/demo/audio/s02.json")),
-        (include_bytes!("../../../examples/demo/audio/s03.mp3"), include_str!("../../../examples/demo/audio/s03.json")),
+        (
+            include_bytes!("../../../examples/demo/audio/s01.mp3"),
+            include_str!("../../../examples/demo/audio/s01.json"),
+        ),
+        (
+            include_bytes!("../../../examples/demo/audio/s02.mp3"),
+            include_str!("../../../examples/demo/audio/s02.json"),
+        ),
+        (
+            include_bytes!("../../../examples/demo/audio/s03.mp3"),
+            include_str!("../../../examples/demo/audio/s03.json"),
+        ),
     ];
 
     pub fn storyboard() -> Storyboard {
@@ -103,7 +155,10 @@ pub mod demo {
         std::fs::create_dir_all(cache)?;
         let sb = storyboard();
         for (scene, (audio, align)) in sb.scenes.iter().zip(AUDIO) {
-            let key = Voice::Test.cache_key(&clean_narration(&scene.narration, &BTreeMap::new()), scene.style_voix);
+            let key = Voice::Test.cache_key(
+                &clean_narration(&scene.narration, &BTreeMap::new()),
+                scene.style_voix,
+            );
             std::fs::write(cache.join(format!("{key}.json")), align)?;
             std::fs::write(cache.join(format!("{key}.audio")), audio)?;
         }
@@ -128,7 +183,8 @@ mod tests {
         let b = voice.scene_audio(&dir, &sb, 0, &BTreeMap::new()).unwrap();
         assert_eq!((a.path, b.billed_chars), (b.path, 0));
         assert_eq!(m.requests.lock().unwrap().len(), 1);
-        let body: serde_json::Value = serde_json::from_str(&m.requests.lock().unwrap()[0].body).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(&m.requests.lock().unwrap()[0].body).unwrap();
         assert_eq!(body["next_text"].as_str().unwrap(), sb.scenes[1].narration);
         let _ = std::fs::remove_dir_all(&dir);
     }

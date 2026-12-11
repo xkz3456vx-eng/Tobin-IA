@@ -39,8 +39,17 @@ pub fn compute(sb: &Storyboard, audio_durs: &[f64]) -> Vec<SceneTiming> {
                 TransitionType::Fade => 0.3,
                 _ => 0.4,
             };
-            let transition = if i == last { 0.0 } else { s.transition.duration_s.unwrap_or(default).min(dur / 2.0) };
-            let t = SceneTiming { start, dur, audio_dur, transition };
+            let transition = if i == last {
+                0.0
+            } else {
+                s.transition.duration_s.unwrap_or(default).min(dur / 2.0)
+            };
+            let t = SceneTiming {
+                start,
+                dur,
+                audio_dur,
+                transition,
+            };
             start += dur;
             t
         })

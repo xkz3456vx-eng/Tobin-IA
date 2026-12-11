@@ -85,7 +85,12 @@ pub struct VideoCfg {
 
 impl Default for VideoCfg {
     fn default() -> Self {
-        Self { fps: 30, crf: 18, subtitles_burned_in: true, loudnorm: true }
+        Self {
+            fps: 30,
+            crf: 18,
+            subtitles_burned_in: true,
+            loudnorm: true,
+        }
     }
 }
 
@@ -100,9 +105,12 @@ impl Config {
 
     /// Loads the config, creating it with defaults on first launch.
     pub fn load() -> Result<Self> {
-        let Some(path) = Self::path() else { return Ok(Self::default()) };
+        let Some(path) = Self::path() else {
+            return Ok(Self::default());
+        };
         match std::fs::read_to_string(&path) {
-            Ok(s) => toml::from_str(&s).map_err(|e| StudioError::Config(format!("{} : {e}", path.display()))),
+            Ok(s) => toml::from_str(&s)
+                .map_err(|e| StudioError::Config(format!("{} : {e}", path.display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let cfg = Self::default();
                 cfg.save()?;
@@ -113,7 +121,8 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = Self::path().ok_or_else(|| StudioError::Config("dossier de configuration introuvable".into()))?;
+        let path = Self::path()
+            .ok_or_else(|| StudioError::Config("dossier de configuration introuvable".into()))?;
         std::fs::create_dir_all(path.parent().unwrap())?;
         let text = toml::to_string_pretty(self).map_err(|e| StudioError::Config(e.to_string()))?;
         std::fs::write(path, text)?;
@@ -124,7 +133,9 @@ impl Config {
         if !self.paths.data_dir.is_empty() {
             return PathBuf::from(&self.paths.data_dir);
         }
-        dirs().map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("tobin-ia-data"))
+        dirs()
+            .map(|d| d.data_dir().to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("tobin-ia-data"))
     }
 }
 
@@ -132,7 +143,8 @@ impl Config {
 mod tests {
     #[test]
     fn example_config_parses_and_roundtrips() {
-        let cfg: super::Config = toml::from_str(include_str!("../../../config.example.toml")).unwrap();
+        let cfg: super::Config =
+            toml::from_str(include_str!("../../../config.example.toml")).unwrap();
         assert_eq!(cfg.claude.model, "claude-opus-5-5");
         let again: super::Config = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
         assert_eq!(again.elevenlabs.model_id, cfg.elevenlabs.model_id);

@@ -21,7 +21,9 @@ pub fn serve(responses: Vec<(u16, String)>) -> Mock {
     let rec = requests.clone();
     std::thread::spawn(move || {
         for (status, body) in responses {
-            let Ok((stream, _)) = listener.accept() else { return };
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
             let mut reader = BufReader::new(stream);
             let mut head = String::new();
             loop {
@@ -33,11 +35,18 @@ pub fn serve(responses: Vec<(u16, String)>) -> Mock {
             }
             let len = head
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap()))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap())
+                })
                 .unwrap_or(0);
             let mut buf = vec![0; len];
             reader.read_exact(&mut buf).unwrap();
-            rec.lock().unwrap().push(Recorded { head, body: String::from_utf8_lossy(&buf).into_owned() });
+            rec.lock().unwrap().push(Recorded {
+                head,
+                body: String::from_utf8_lossy(&buf).into_owned(),
+            });
             let resp = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                 body.len()

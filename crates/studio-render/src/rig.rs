@@ -39,7 +39,11 @@ impl Angles {
 }
 
 pub fn base_angles(pose: Pose) -> Angles {
-    let a = |b0, b1, f0, f1, head| Angles { back: (b0, b1), front: (f0, f1), head };
+    let a = |b0, b1, f0, f1, head| Angles {
+        back: (b0, b1),
+        front: (f0, f1),
+        head,
+    };
     match pose {
         Pose::Idle => a(10.0, 6.0, -10.0, -6.0, 0.0),
         Pose::Talk => a(10.0, 10.0, -35.0, -60.0, 0.0),
@@ -72,7 +76,12 @@ pub struct CharState {
 }
 
 /// Pose plus its procedural motion at `t` seconds into the scene.
-pub fn pose_state(pose: Pose, prev: Option<Pose>, t: f64, speaking: bool) -> (Angles, f64, f64, f64) {
+pub fn pose_state(
+    pose: Pose,
+    prev: Option<Pose>,
+    t: f64,
+    speaking: bool,
+) -> (Angles, f64, f64, f64) {
     let mut ang = base_angles(pose);
     if let Some(p) = prev.filter(|p| *p != pose && t < 0.2) {
         let x = t / 0.2;
@@ -86,7 +95,11 @@ pub fn pose_state(pose: Pose, prev: Option<Pose>, t: f64, speaking: bool) -> (An
         Pose::Celebrate => body_dy -= (TAU * 1.5 * t).sin().abs() * 12.0,
         Pose::Shrug => lift = 10.0,
         Pose::WalkA | Pose::WalkB => {
-            let phase = if ((t / 0.25) as i64 + (pose == Pose::WalkB) as i64) % 2 == 0 { 1.0 } else { -1.0 };
+            let phase = if ((t / 0.25) as i64 + (pose == Pose::WalkB) as i64) % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
             legs = 14.0 * phase;
             // Arms swing sideways but never across the "Tobin IA" lettering.
             ang.back.0 = 10.0 + 12.0 * phase;
@@ -105,7 +118,9 @@ fn arm(pivot: (f64, f64), (a1, a2): (f64, f64), sleeve: &str, cuff: &str) -> Str
 }
 
 fn leg(x: f64, hip: f64, swing: f64, shoe: &str) -> String {
-    format!(r##"<g transform="rotate({swing:.2},{hip},470)"><rect x="{x}" y="470" width="62" height="190" rx="12" fill="#0B1F5C"/><path d="{shoe}" fill="#12151F"/></g>"##)
+    format!(
+        r##"<g transform="rotate({swing:.2},{hip},470)"><rect x="{x}" y="470" width="62" height="190" rx="12" fill="#0B1F5C"/><path d="{shoe}" fill="#12151F"/></g>"##
+    )
 }
 
 fn brows(e: Expression) -> String {
@@ -126,8 +141,14 @@ fn brows(e: Expression) -> String {
 
 fn eye(cx: f64, e: Expression, closed: bool, blink: bool) -> String {
     if blink || closed {
-        let d = if closed && !blink { format!("M{} 130 q19 -14 38 0", cx - 19.0) } else { format!("M{} 127 q19 6 38 0", cx - 19.0) };
-        return format!(r#"<path d="{d}" stroke="{PUPIL}" stroke-width="5" stroke-linecap="round" fill="none"/>"#);
+        let d = if closed && !blink {
+            format!("M{} 130 q19 -14 38 0", cx - 19.0)
+        } else {
+            format!("M{} 127 q19 6 38 0", cx - 19.0)
+        };
+        return format!(
+            r#"<path d="{d}" stroke="{PUPIL}" stroke-width="5" stroke-linecap="round" fill="none"/>"#
+        );
     }
     let (rx, ry, r, dx, dy) = match e {
         Expression::Surprised => (20.0, 17.0, 8.0, 0.0, 0.0),
@@ -147,9 +168,15 @@ fn eye(cx: f64, e: Expression, closed: bool, blink: bool) -> String {
 }
 
 fn mouth(e: Expression, speaking: Option<Mouth>) -> String {
-    let stroke = |d: &str| format!(r#"<path d="{d}" stroke="{MOUTH}" stroke-width="5" fill="none" stroke-linecap="round"/>"#);
+    let stroke = |d: &str| {
+        format!(
+            r#"<path d="{d}" stroke="{MOUTH}" stroke-width="5" fill="none" stroke-linecap="round"/>"#
+        )
+    };
     let fill = |d: &str| format!(r#"<path d="{d}" fill="{MOUTH}"/>"#);
-    let ellipse = |rx: f64, ry: f64| format!(r#"<ellipse cx="200" cy="190" rx="{rx}" ry="{ry}" fill="{MOUTH}"/>"#);
+    let ellipse = |rx: f64, ry: f64| {
+        format!(r#"<ellipse cx="200" cy="190" rx="{rx}" ry="{ry}" fill="{MOUTH}"/>"#)
+    };
     let (id, body) = match speaking {
         Some(Mouth::Small) => ("mouth_small", ellipse(14.0, 6.0)),
         Some(Mouth::Wide) => ("mouth_wide", ellipse(20.0, 12.0)),
@@ -176,21 +203,49 @@ fn mouth(e: Expression, speaking: Option<Mouth>) -> String {
 pub fn character_svg(st: &CharState) -> String {
     let a = st.angles;
     let lift = st.lift;
-    let marks_flip = if st.flip { r#" transform="translate(400,0) scale(-1,1)""# } else { "" };
+    let marks_flip = if st.flip {
+        r#" transform="translate(400,0) scale(-1,1)""#
+    } else {
+        ""
+    };
     let e = st.expression;
     let mut s = String::with_capacity(6000);
     s.push_str(r##"<g id="shadow"><ellipse cx="200" cy="688" rx="130" ry="13" fill="#000" opacity="0.18"/></g>"##);
     s.push_str(r#"<g id="legs">"#);
-    s.push_str(&leg(134.0, 165.0, st.legs, "M122 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z"));
-    s.push_str(&leg(204.0, 235.0, -st.legs, "M202 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z"));
+    s.push_str(&leg(
+        134.0,
+        165.0,
+        st.legs,
+        "M122 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z",
+    ));
+    s.push_str(&leg(
+        204.0,
+        235.0,
+        -st.legs,
+        "M202 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z",
+    ));
     s.push_str("</g>");
-    s.push_str(&format!(r#"<g id="upper_body" transform="translate(0,{:.2})">"#, st.body_dy));
-    s.push_str(&format!(r#"<g id="arm_back">{}</g>"#, arm((BACK_SHOULDER.0, BACK_SHOULDER.1 - lift), a.back, DARK_BLUE, "#00157A")));
+    s.push_str(&format!(
+        r#"<g id="upper_body" transform="translate(0,{:.2})">"#,
+        st.body_dy
+    ));
+    s.push_str(&format!(
+        r#"<g id="arm_back">{}</g>"#,
+        arm(
+            (BACK_SHOULDER.0, BACK_SHOULDER.1 - lift),
+            a.back,
+            DARK_BLUE,
+            "#00157A"
+        )
+    ));
     s.push_str(&format!(
         r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{BLUE}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="#2A6DFF" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{DARK_BLUE}"/><rect x="184" y="232" width="32" height="232" fill="{DARK_BLUE}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><circle cx="140" cy="300" r="14" fill="#fff" opacity="0.95"/><path d="M132 292h16v5h-5.5v16l-6-4v-12h-4.5z" fill="{BLUE}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="34" fill="#FFFFFF">Tobin IA</text></g></g>"##
     ));
     s.push_str(&format!(r#"<g id="neck"><rect x="164" y="204" width="72" height="46" rx="16" fill="{SKIN_SHADE}"/></g>"#));
-    s.push_str(&format!(r#"<g id="head" transform="rotate({:.2},200,215)">"#, a.head));
+    s.push_str(&format!(
+        r#"<g id="head" transform="rotate({:.2},200,215)">"#,
+        a.head
+    ));
     s.push_str(&format!(
         r##"<g id="ears"><ellipse cx="108" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/><ellipse cx="292" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/></g><ellipse cx="200" cy="132" rx="94" ry="98" fill="{SKIN}"/><ellipse cx="172" cy="68" rx="34" ry="14" fill="#fff" opacity="0.28"/><g id="beard"><path d="M116 152 q4 84 84 90 q80 -6 84 -90 q-14 30 -42 34 q-38 -10 -84 0 q-28 -4 -42 -34z" fill="#7F5D3D" opacity="1"/><path d="M160 190 q40 -22 80 0 q-40 -8 -80 0z" fill="{BROW}"/></g>"##
     ));
@@ -203,7 +258,15 @@ pub fn character_svg(st: &CharState) -> String {
     s.push_str(r##"<path id="nose" d="M200 128 q-10 22 0 30 q10 -4 12 -10" stroke="#C99872" stroke-width="4" fill="none" stroke-linecap="round"/>"##);
     s.push_str(&mouth(e, st.mouth));
     s.push_str("</g>");
-    s.push_str(&format!(r#"<g id="arm_front">{}</g>"#, arm((FRONT_SHOULDER.0, FRONT_SHOULDER.1 - lift), a.front, BLUE, DARK_BLUE)));
+    s.push_str(&format!(
+        r#"<g id="arm_front">{}</g>"#,
+        arm(
+            (FRONT_SHOULDER.0, FRONT_SHOULDER.1 - lift),
+            a.front,
+            BLUE,
+            DARK_BLUE
+        )
+    ));
     s.push_str("</g>");
     s
 }
@@ -222,13 +285,59 @@ pub fn blinking(t: f64) -> bool {
     false
 }
 
+/// Contact sheet: every pose (neutral face), then every expression (idle), with labels.
+pub fn sheet_svg() -> String {
+    use studio_core::model::Expression as E;
+    let cells: Vec<(Pose, E, &str)> = Pose::ALL
+        .iter()
+        .map(|&p| (p, E::Neutral, p.name()))
+        .chain(E::ALL.iter().map(|&e| (Pose::Idle, e, e.name())))
+        .collect();
+    let (cw, ch, cols) = (220.0, 400.0, 7);
+    let rows = cells.len().div_ceil(cols);
+    let mut s = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}"><rect width="100%" height="100%" fill="#EEF2FD"/>"##,
+        cw * cols as f64,
+        ch * rows as f64
+    );
+    for (i, (pose, e, label)) in cells.into_iter().enumerate() {
+        let (x, y) = ((i % cols) as f64 * cw, (i / cols) as f64 * ch);
+        let (angles, body_dy, lift, legs) = pose_state(pose, None, 0.3, false);
+        let st = CharState {
+            angles,
+            expression: e,
+            mouth: None,
+            blink: false,
+            body_dy,
+            lift,
+            legs,
+            flip: false,
+        };
+        s.push_str(&format!(
+            r##"<g transform="translate({:.1},{:.1}) scale(0.5)">{}</g><text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Inter" font-size="20" fill="#1A1A2E">{label}</text>"##,
+            x + 10.0, y + 20.0, character_svg(&st), x + cw / 2.0, y + ch - 14.0
+        ));
+    }
+    s.push_str("</svg>");
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn state(pose: Pose, e: Expression) -> CharState {
         let (angles, body_dy, lift, legs) = pose_state(pose, None, 0.4, true);
-        CharState { angles, expression: e, mouth: None, blink: false, body_dy, lift, legs, flip: false }
+        CharState {
+            angles,
+            expression: e,
+            mouth: None,
+            blink: false,
+            body_dy,
+            lift,
+            legs,
+            flip: false,
+        }
     }
 
     #[test]
@@ -236,8 +345,15 @@ mod tests {
         for &pose in Pose::ALL {
             for &e in Expression::ALL {
                 let svg = character_svg(&state(pose, e));
-                let iris = if e == Expression::Laughing { None } else { Some("#B98B4E") }; // eyes shut when laughing
-                for c in ["#F1C9A5", "#5A3A22", "#0040FF", "#7F5D3D"].into_iter().chain(iris) {
+                let iris = if e == Expression::Laughing {
+                    None
+                } else {
+                    Some("#B98B4E")
+                }; // eyes shut when laughing
+                for c in ["#F1C9A5", "#5A3A22", "#0040FF", "#7F5D3D"]
+                    .into_iter()
+                    .chain(iris)
+                {
                     assert!(svg.contains(c), "{pose:?}/{e:?} sans {c}");
                 }
                 assert!(svg.contains(">Tobin IA</text>"));
@@ -249,10 +365,31 @@ mod tests {
     #[test]
     fn rig_shapes_come_from_the_reference_file() {
         let svg = character_svg(&state(Pose::Idle, Expression::Neutral));
-        for piece in ["M116 152 q4 84 84 90", "M74 246 q126 -46 252 0", "M176 188 q24 10 48 0", "M200 128 q-10 22 0 30"] {
-            assert!(RIG_REFERENCE.contains(piece) && svg.contains(piece), "{piece}");
+        for piece in [
+            "M116 152 q4 84 84 90",
+            "M74 246 q126 -46 252 0",
+            "M176 188 q24 10 48 0",
+            "M200 128 q-10 22 0 30",
+        ] {
+            assert!(
+                RIG_REFERENCE.contains(piece) && svg.contains(piece),
+                "{piece}"
+            );
         }
-        for id in ["shadow", "legs", "arm_back", "torso", "neck", "arm_front", "head", "beard", "brows", "eyes", "nose", "uniform_text"] {
+        for id in [
+            "shadow",
+            "legs",
+            "arm_back",
+            "torso",
+            "neck",
+            "arm_front",
+            "head",
+            "beard",
+            "brows",
+            "eyes",
+            "nose",
+            "uniform_text",
+        ] {
             assert!(svg.contains(&format!("id=\"{id}\"")), "{id}");
         }
     }
@@ -263,24 +400,4 @@ mod tests {
         let blinks = frames.windows(2).filter(|w| !w[0] && w[1]).count();
         assert!((3..=7).contains(&blinks), "{blinks}");
     }
-}
-
-/// Contact sheet: every pose (neutral face), then every expression (idle), with labels.
-pub fn sheet_svg() -> String {
-    use studio_core::model::Expression as E;
-    let cells: Vec<(Pose, E, &str)> = Pose::ALL.iter().map(|&p| (p, E::Neutral, p.name())).chain(E::ALL.iter().map(|&e| (Pose::Idle, e, e.name()))).collect();
-    let (cw, ch, cols) = (220.0, 400.0, 7);
-    let rows = cells.len().div_ceil(cols);
-    let mut s = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}"><rect width="100%" height="100%" fill="#EEF2FD"/>"##, cw * cols as f64, ch * rows as f64);
-    for (i, (pose, e, label)) in cells.into_iter().enumerate() {
-        let (x, y) = ((i % cols) as f64 * cw, (i / cols) as f64 * ch);
-        let (angles, body_dy, lift, legs) = pose_state(pose, None, 0.3, false);
-        let st = CharState { angles, expression: e, mouth: None, blink: false, body_dy, lift, legs, flip: false };
-        s.push_str(&format!(
-            r##"<g transform="translate({:.1},{:.1}) scale(0.5)">{}</g><text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Inter" font-size="20" fill="#1A1A2E">{label}</text>"##,
-            x + 10.0, y + 20.0, character_svg(&st), x + cw / 2.0, y + ch - 14.0
-        ));
-    }
-    s.push_str("</svg>");
-    s
 }

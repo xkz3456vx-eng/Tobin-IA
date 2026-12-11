@@ -3695,6 +3695,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "eframe",
+ "resvg",
+ "serde",
  "serde_json",
  "studio-core",
  "studio-render",

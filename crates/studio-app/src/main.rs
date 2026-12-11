@@ -1,1 +1,260 @@
-fn main(){}
+//! Tobin IA Vidéo Studio — desktop app (no argument) and command line.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod ui;
+
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use studio_core::claude::{Claude, VideoRequest};
+use studio_core::config::Config;
+use studio_core::elevenlabs::ElevenLabs;
+use studio_core::model::{Format, Storyboard};
+use studio_core::secrets::{get_key, KeyKind};
+use studio_core::voice::{demo, Voice};
+use studio_core::{validate, Result, StudioError};
+use studio_render::ffmpeg::Ff;
+use studio_render::pipeline::{self, Event, Options};
+
+#[derive(Parser)]
+#[command(
+    name = "tobin-studio",
+    version,
+    about = "Tobin IA Vidéo Studio : une vidéo 2D animée à partir d'un sujet. Sans argument, ouvre l'interface."
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+fn parse_format(s: &str) -> std::result::Result<Format, String> {
+    Format::ALL
+        .iter()
+        .copied()
+        .find(|f| f.name() == s)
+        .ok_or_else(|| "format attendu : 9:16 ou 16:9".into())
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Démo hors ligne (storyboard et narration de test fournis, aucun appel payant).
+    Demo {
+        #[arg(long, value_parser = parse_format, default_value = "9:16")]
+        format: Format,
+        #[arg(long, default_value = "out/demo_9x16.mp4")]
+        out: PathBuf,
+    },
+    /// Sujet → Claude Opus (storyboard) → ElevenLabs (voix) → MP4. Appels payants.
+    Generate {
+        #[arg(long)]
+        sujet: String,
+        #[arg(long = "document")]
+        documents: Vec<PathBuf>,
+        #[arg(long, value_parser = parse_format, default_value = "9:16")]
+        format: Format,
+        #[arg(long, default_value_t = 45)]
+        duree: u32,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Voix de test hors ligne au lieu d'ElevenLabs.
+        #[arg(long)]
+        voix_test: bool,
+        /// S'arrête après le storyboard (aucun appel ElevenLabs, pas de rendu).
+        #[arg(long)]
+        storyboard_seul: bool,
+    },
+    /// Rend un storyboard JSON existant.
+    Render {
+        storyboard: PathBuf,
+        #[arg(long, value_parser = parse_format)]
+        format: Option<Format>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long)]
+        voix_test: bool,
+    },
+    /// Valide un storyboard JSON (schéma + règles).
+    Validate { storyboard: PathBuf },
+    /// Planche PNG de toutes les poses et expressions du personnage.
+    Planche {
+        #[arg(long, default_value = "out/personnage.png")]
+        out: PathBuf,
+    },
+    /// Liste les voix ElevenLabs du compte (n'en crée aucune).
+    Voix,
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let Some(cmd) = cli.cmd else {
+        if let Err(e) = ui::run() {
+            eprintln!("Impossible d'ouvrir l'interface : {e}");
+            std::process::exit(1);
+        }
+        return;
+    };
+    if let Err(e) = run(cmd) {
+        eprintln!("Erreur : {e}");
+        std::process::exit(1);
+    }
+}
+
+fn voice(cfg: &Config, test: bool) -> Result<Voice> {
+    if test {
+        Ok(Voice::Test)
+    } else {
+        Ok(Voice::ElevenLabs(ElevenLabs::new(
+            &cfg.elevenlabs,
+            get_key(KeyKind::ElevenLabs)?,
+        )?))
+    }
+}
+
+fn render(
+    cfg: &Config,
+    sb: &Storyboard,
+    format: Format,
+    out: PathBuf,
+    voice: &Voice,
+) -> Result<()> {
+    let ff = Ff::locate(&cfg.paths)?;
+    let opt = Options {
+        format,
+        out,
+        cache_dir: cfg.data_dir().join("cache").join("audio"),
+        subtitles: cfg.video.subtitles_burned_in,
+        fps: cfg.video.fps,
+        crf: cfg.video.crf,
+        loudnorm: cfg.video.loudnorm,
+        pronunciations: cfg.pronunciations.clone(),
+    };
+    if matches!(voice, Voice::Test) {
+        demo::install_audio(&opt.cache_dir)?;
+    }
+    let mut last = 0;
+    let out = pipeline::produce(
+        sb,
+        voice,
+        &ff,
+        &opt,
+        &AtomicBool::new(false),
+        &mut |e| match e {
+            Event::Started(s) => eprintln!("▶ {}", s.label()),
+            Event::Log(l) => eprintln!("  {l}"),
+            Event::Frames { done, total } if done * 10 / total > last => {
+                last = done * 10 / total;
+                eprintln!("  images {done} / {total}");
+            }
+            _ => {}
+        },
+    )?;
+    println!("{}", out.mp4.display());
+    eprintln!("Sous-titres : {}", out.srt.display());
+    if out.billed_chars > 0 {
+        eprintln!("Caractères envoyés à ElevenLabs : {}", out.billed_chars);
+    }
+    Ok(())
+}
+
+fn read_storyboard(path: &PathBuf) -> Result<Storyboard> {
+    let text = std::fs::read_to_string(path)?;
+    let value = validate::extract_json(&text).map_err(StudioError::Validation)?;
+    validate::validate_storyboard(&value).map_err(StudioError::Validation)
+}
+
+fn run(cmd: Cmd) -> Result<()> {
+    let cfg = Config::load()?;
+    match cmd {
+        Cmd::Demo { format, out } => render(&cfg, &demo::storyboard(), format, out, &Voice::Test),
+        Cmd::Generate {
+            sujet,
+            documents,
+            format,
+            duree,
+            out,
+            voix_test,
+            storyboard_seul,
+        } => {
+            let documents = documents
+                .iter()
+                .map(|p| {
+                    Ok((
+                        p.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                        std::fs::read_to_string(p)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let claude = Claude::new(&cfg.claude, get_key(KeyKind::Anthropic)?);
+            eprintln!("▶ Claude ({}) écrit le storyboard…", cfg.claude.model);
+            let req = VideoRequest {
+                subject: sujet,
+                documents,
+                format: Some(format),
+                target_duration_s: duree,
+            };
+            let (sb, usage) = claude.generate(&req).inspect_err(|e| {
+                if let StudioError::InvalidJson { raw, .. } = e {
+                    let _ = std::fs::write("claude_reponse_invalide.txt", raw);
+                    eprintln!("Réponse brute enregistrée dans claude_reponse_invalide.txt");
+                }
+            })?;
+            eprintln!(
+                "  {} scènes, {} jetons en entrée, {} en sortie",
+                sb.scenes.len(),
+                usage.input_tokens,
+                usage.output_tokens
+            );
+            let out = out.unwrap_or_else(|| {
+                pipeline::output_path(std::path::Path::new("out"), &sb.title, format)
+            });
+            std::fs::create_dir_all(out.parent().unwrap_or(std::path::Path::new(".")))?;
+            let sb_path = out.with_extension("storyboard.json");
+            std::fs::write(&sb_path, serde_json::to_vec_pretty(&sb).unwrap())?;
+            eprintln!("  storyboard : {}", sb_path.display());
+            if storyboard_seul {
+                return Ok(());
+            }
+            render(&cfg, &sb, format, out, &voice(&cfg, voix_test)?)
+        }
+        Cmd::Render {
+            storyboard,
+            format,
+            out,
+            voix_test,
+        } => {
+            let sb = read_storyboard(&storyboard)?;
+            let format = format.unwrap_or(sb.format);
+            let out = out.unwrap_or_else(|| {
+                pipeline::output_path(std::path::Path::new("out"), &sb.title, format)
+            });
+            render(&cfg, &sb, format, out, &voice(&cfg, voix_test)?)
+        }
+        Cmd::Validate { storyboard } => {
+            let sb = read_storyboard(&storyboard)?;
+            println!(
+                "Storyboard valide : « {} », {} scènes.",
+                sb.title,
+                sb.scenes.len()
+            );
+            for w in validate::warnings(&sb) {
+                println!("Avertissement : {w}");
+            }
+            Ok(())
+        }
+        Cmd::Planche { out } => {
+            std::fs::create_dir_all(out.parent().unwrap_or(std::path::Path::new(".")))?;
+            studio_render::raster::render_png(&studio_render::rig::sheet_svg(), &out)?;
+            println!("{}", out.display());
+            Ok(())
+        }
+        Cmd::Voix => {
+            let el = ElevenLabs::new(&cfg.elevenlabs, get_key(KeyKind::ElevenLabs)?)?;
+            for (id, name) in el.list_voices()? {
+                println!("{id}\t{name}");
+            }
+            Ok(())
+        }
+    }
+}

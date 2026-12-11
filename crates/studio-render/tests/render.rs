@@ -13,7 +13,9 @@ fn diff(a: &[u8], b: &[u8], w: u32, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> f
     for y in y0..y1 {
         for x in x0..x1 {
             let i = ((y * w + x) * 4) as usize;
-            sum += (0..3).map(|c| (a[i + c] as i32 - b[i + c] as i32).unsigned_abs() as u64).sum::<u64>();
+            sum += (0..3)
+                .map(|c| (a[i + c] as i32 - b[i + c] as i32).unsigned_abs() as u64)
+                .sum::<u64>();
             n += 3;
         }
     }
@@ -32,10 +34,22 @@ fn frames_have_the_format_size_and_the_logo_watermark() {
             comp.watermark = false;
             let without = raster::render(&comp.frame_svg(t), w, h).unwrap();
             comp.watermark = true;
-            let lw = if format == Format::Vertical { 0.7 } else { 0.38 } * w as f64;
+            let lw = if format == Format::Vertical {
+                0.7
+            } else {
+                0.38
+            } * w as f64;
             let cy = 0.42 * h as f64;
-            let zone = (((w as f64 - lw) / 2.0) as u32, (cy - lw / 2.0) as u32, ((w as f64 + lw) / 2.0) as u32, (cy + lw / 2.0) as u32);
-            assert!(diff(&with, &without, w, zone) > 1.0, "{format:?} t={t}: logo absent");
+            let zone = (
+                ((w as f64 - lw) / 2.0) as u32,
+                (cy - lw / 2.0) as u32,
+                ((w as f64 + lw) / 2.0) as u32,
+                (cy + lw / 2.0) as u32,
+            );
+            assert!(
+                diff(&with, &without, w, zone) > 1.0,
+                "{format:?} t={t}: logo absent"
+            );
         }
     }
 }
@@ -43,9 +57,21 @@ fn frames_have_the_format_size_and_the_logo_watermark() {
 #[test]
 fn uniform_text_is_actually_drawn() {
     // Same character with and without the "Tobin IA" text: the font must be found and rendered.
-    let (angles, body_dy, lift, legs) = rig::pose_state(studio_core::model::Pose::Idle, None, 0.0, false);
-    let st = rig::CharState { angles, expression: studio_core::model::Expression::Neutral, mouth: None, blink: false, body_dy, lift, legs, flip: false };
-    let wrap = |body: String| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700">{body}</svg>"#);
+    let (angles, body_dy, lift, legs) =
+        rig::pose_state(studio_core::model::Pose::Idle, None, 0.0, false);
+    let st = rig::CharState {
+        angles,
+        expression: studio_core::model::Expression::Neutral,
+        mouth: None,
+        blink: false,
+        body_dy,
+        lift,
+        legs,
+        flip: false,
+    };
+    let wrap = |body: String| {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700">{body}</svg>"#)
+    };
     let svg = rig::character_svg(&st);
     let a = raster::render(&wrap(svg.clone()), 400, 700).unwrap();
     let b = raster::render(&wrap(svg.replace(">Tobin IA</text>", "></text>")), 400, 700).unwrap();
@@ -67,7 +93,10 @@ fn every_scene_kind_renders() {
     let mut sb: Storyboard = demo::storyboard();
     let base = sb.scenes[0].clone();
     sb.scenes.clear();
-    let n = Preset::ALL.len().max(PropType::ALL.len().div_ceil(2)).max(Pose::ALL.len());
+    let n = Preset::ALL
+        .len()
+        .max(PropType::ALL.len().div_ceil(2))
+        .max(Pose::ALL.len());
     for i in 0..n {
         let mut s = base.clone();
         s.id = format!("s{:02}", i + 1);
@@ -76,9 +105,28 @@ fn every_scene_kind_renders() {
         s.character.pose = Pose::ALL[i % Pose::ALL.len()];
         s.character.expression = Expression::ALL[i % Expression::ALL.len()];
         s.character.flip = i % 3 == 0;
-        s.props = (0..2).map(|k| Prop { kind: PropType::ALL[(2 * i + k) % PropType::ALL.len()], x: 0.3 + 0.4 * k as f64, y: 0.35, scale: 1.0, rotation_deg: None, text: Some("Texte d'essai".into()), color: None }).collect();
-        s.animations = vec![Animation { target: "prop:0".into(), kind: AnimType::ALL[i % AnimType::ALL.len()], start: 0.0, end: 0.9, easing: None, direction: Some(Direction::Top) }];
-        if s.animations[0].kind == AnimType::TypeOn { s.animations[0].target = "text".into(); }
+        s.props = (0..2)
+            .map(|k| Prop {
+                kind: PropType::ALL[(2 * i + k) % PropType::ALL.len()],
+                x: 0.3 + 0.4 * k as f64,
+                y: 0.35,
+                scale: 1.0,
+                rotation_deg: None,
+                text: Some("Texte d'essai".into()),
+                color: None,
+            })
+            .collect();
+        s.animations = vec![Animation {
+            target: "prop:0".into(),
+            kind: AnimType::ALL[i % AnimType::ALL.len()],
+            start: 0.0,
+            end: 0.9,
+            easing: None,
+            direction: Some(Direction::Top),
+        }];
+        if s.animations[0].kind == AnimType::TypeOn {
+            s.animations[0].target = "text".into();
+        }
         s.transition.kind = TransitionType::ALL[i % TransitionType::ALL.len()];
         sb.scenes.push(s);
     }
@@ -97,9 +145,17 @@ fn every_scene_kind_renders() {
 #[test]
 #[ignore = "writes target/pose_sheet.png for a visual check"]
 fn write_pose_sheet() {
-    raster::render_png(&rig::sheet_svg(), std::path::Path::new("../../target/pose_sheet.png")).unwrap();
+    raster::render_png(
+        &rig::sheet_svg(),
+        std::path::Path::new("../../target/pose_sheet.png"),
+    )
+    .unwrap();
     let comp = demo_comp(Format::Vertical);
     for (i, t) in [0.5, 2.6, 7.0, 13.0].into_iter().enumerate() {
-        raster::render_png(&comp.frame_svg(t), std::path::Path::new(&format!("../../target/frame_{i}.png"))).unwrap();
+        raster::render_png(
+            &comp.frame_svg(t),
+            std::path::Path::new(&format!("../../target/frame_{i}.png")),
+        )
+        .unwrap();
     }
 }

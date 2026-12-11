@@ -10,10 +10,19 @@ pub enum StudioError {
     #[error("Trousseau du système : {0}")]
     Secret(String),
     #[error("Réseau ({service}) : {message}")]
-    Network { service: &'static str, message: String },
+    Network {
+        service: &'static str,
+        message: String,
+    },
     #[error("{service} a répondu {status} : {message}")]
-    Api { service: &'static str, status: u16, message: String },
-    #[error("Crédits {0} insuffisants. Réessayez plus tard : les voix déjà générées restent en cache.")]
+    Api {
+        service: &'static str,
+        status: u16,
+        message: String,
+    },
+    #[error(
+        "Crédits {0} insuffisants. Réessayez plus tard : les voix déjà générées restent en cache."
+    )]
     Quota(&'static str),
     #[error("Claude : {0}")]
     Claude(String),

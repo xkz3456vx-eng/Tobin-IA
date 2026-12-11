@@ -1,6 +1,6 @@
 # Tobin IA Vidéo Studio — copie de référence de config.toml.
-# L'application crée config.toml au premier lancement dans le dossier de configuration du système :
-#   Linux   : ~/.config/tobin-ia-video-studio/config.toml
+# L'application crée config.toml au premier lancement (chemin exact affiché dans Réglages) :
+#   Linux   : ~/.config/tobiniavideostudio/config.toml
 #   macOS   : ~/Library/Application Support/fr.Tobin-IA.Tobin-IA-Video-Studio/config.toml
 #   Windows : %APPDATA%\Tobin IA\Tobin IA Video Studio\config\config.toml
 # AUCUNE clé ici : les clés vont dans le trousseau (Réglages) ou dans ANTHROPIC_API_KEY / ELEVENLABS_API_KEY.
