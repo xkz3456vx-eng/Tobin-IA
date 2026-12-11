@@ -15,6 +15,8 @@ Les deux versions sont natives et incluent FFmpeg : rien d'autre à installer. E
 
 **Windows 10/11** : décompressez `Tobin-IA-Video-Studio-<version>-Windows.zip` puis double-cliquez sur `Tobin IA Video Studio.exe`. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires » puis sur « Exécuter quand même ». Gardez le dossier `ffmpeg` à côté de l'exécutable.
 
+**Télécharger** : https://github.com/xkz3456vx-eng/Tobin-IA/actions → dernier run « CI » réussi (coche verte) → en bas, section *Artifacts* : `tobin-studio-macOS-dmg` ou `tobin-studio-Windows-zip`. Il faut être connecté à GitHub. Le fichier arrive dans un zip : double-cliquez dessus pour obtenir le `.dmg` ou le zip Windows.
+
 **macOS 11 ou plus (Apple Silicon et Intel)** : ouvrez `Tobin-IA-Video-Studio-<version>-macOS.dmg` et glissez l'app dans Applications. Au premier lancement, macOS bloque l'app non signée :
 - macOS 15 et plus : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » ;
 - versions précédentes : clic droit sur l'app → Ouvrir ;
