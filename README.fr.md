@@ -90,8 +90,10 @@ tobin-studio planche --out out/personnage.png                              # tou
 | Logo (SVG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; glisser un fichier `.svg` sur la fenêtre Réglages suffit |
 | Faits autorisés pour l'IA | seuls faits que l'IA peut affirmer sur l'entreprise |
 | Prompt système | consignes envoyées à chaque appel (Claude API, Claude Code ou Codex) |
+| Couleur principale et d'accent | thème de l'interface, pastilles de texte, accessoires, décors et mot en cours des sous-titres |
+| Tenue (veste, bandes, pantalon, chaussures) | couleurs de la tenue du personnage |
 
-Un texte vide reprend la version d'origine. Le prompt système d'origine nomme Tobin IA et OCC MIND : pour une autre entreprise, cliquez sur « Personnaliser » et adaptez-le. Le personnage (visage, tenue bleue) et les couleurs de l'interface ne changent pas dans cette version.
+Un texte vide reprend la version d'origine. Le prompt système d'origine nomme Tobin IA et OCC MIND : pour une autre entreprise, cliquez sur « Personnaliser » et adaptez-le. Le visage du personnage reste le même ; « Rétablir les couleurs Tobin IA » revient à la charte d'origine. Les couleurs sont refusées si elles ne sont pas au format `#RRGGBB`.
 
 ## Connexion à l'IA : clé API, Claude Code ou Codex
 

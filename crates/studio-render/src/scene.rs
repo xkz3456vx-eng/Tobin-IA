@@ -548,7 +548,57 @@ pub struct Composition {
     pub marks: Marks,
 }
 
+/// Replaces colours in one pass, so a colour just written is never replaced again.
+pub fn recolor(svg: &str, map: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(i) = rest.find('#') {
+        out.push_str(&rest[..i]);
+        match rest
+            .get(i..i + 7)
+            .and_then(|c| map.iter().find(|(from, _)| from.eq_ignore_ascii_case(c)))
+        {
+            Some((_, to)) => {
+                out.push_str(to);
+                rest = &rest[i + 7..];
+            }
+            None => {
+                out.push('#');
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 impl Composition {
+    /// Brand palette on sets, props and text pills (the Tobin IA blues are the defaults).
+    fn recolor(&self, svg: String) -> String {
+        let m = &self.marks;
+        if m.primary == "#0040FF" && m.accent == "#00D4FF" {
+            return svg;
+        }
+        let p = &m.primary;
+        let map = [
+            ("#0040FF", p.clone()),
+            (
+                "#2A6DFF",
+                rig::shade(p, "#0040FF", "#2A6DFF", rig::WHITE, 0.17),
+            ),
+            (
+                "#001E9E",
+                rig::shade(p, "#0040FF", "#001E9E", rig::BLACK, 0.4),
+            ),
+            (
+                "#7A9CFF",
+                rig::shade(p, "#0040FF", "#7A9CFF", rig::WHITE, 0.48),
+            ),
+            ("#00D4FF", m.accent.clone()),
+        ];
+        recolor(&svg, &map)
+    }
+
     /// `audio`: duration and alignment of each scene's narration (alignment `None` = proportional fallback).
     pub fn new(
         sb: Storyboard,
@@ -616,7 +666,7 @@ impl Composition {
         let mut out = String::with_capacity(20_000);
 
         out.push_str(&apply(
-            background(&s.background, w, h, p),
+            self.recolor(background(&s.background, w, h, p)),
             effects(s, Target::Background, f, w, h),
             w / 2.0,
             h / 2.0,
@@ -686,7 +736,7 @@ impl Composition {
                     pr.scale * unit
                 )
             };
-            out.push_str(&apply(body, fx, px, py));
+            out.push_str(&apply(self.recolor(body), fx, px, py));
         }
 
         let c = &s.character;
@@ -744,7 +794,12 @@ impl Composition {
                 y + size * 0.33,
                 esc(&shown)
             );
-            out.push_str(&apply(body, Fx { reveal: 1.0, ..fx }, w / 2.0, y));
+            out.push_str(&apply(
+                self.recolor(body),
+                Fx { reveal: 1.0, ..fx },
+                w / 2.0,
+                y,
+            ));
         }
         out
     }
@@ -768,7 +823,7 @@ impl Composition {
                 .enumerate()
                 .map(|(k, wd)| {
                     let fill = if Some(idx + k) == current {
-                        "#00D4FF"
+                        self.marks.accent.as_str()
                     } else {
                         "#FFFFFF"
                     };

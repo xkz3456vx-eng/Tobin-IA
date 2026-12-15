@@ -11,8 +11,6 @@ const BROW: &str = "#5A3A22";
 const IRIS: &str = "#B98B4E";
 const PUPIL: &str = "#2B1B10";
 const MOUTH: &str = "#3A2214";
-const BLUE: &str = "#0040FF";
-const DARK_BLUE: &str = "#001E9E";
 
 const BACK_SHOULDER: (f64, f64) = (92.0, 256.0);
 const FRONT_SHOULDER: (f64, f64) = (308.0, 256.0);
@@ -117,9 +115,10 @@ fn arm(pivot: (f64, f64), (a1, a2): (f64, f64), sleeve: &str, cuff: &str) -> Str
     )
 }
 
-fn leg(x: f64, hip: f64, swing: f64, shoe: &str) -> String {
+fn leg(x: f64, hip: f64, swing: f64, shoe: &str, m: &Marks) -> String {
     format!(
-        r##"<g transform="rotate({swing:.2},{hip},470)"><rect x="{x}" y="470" width="62" height="190" rx="12" fill="#0B1F5C"/><path d="{shoe}" fill="#12151F"/></g>"##
+        r##"<g transform="rotate({swing:.2},{hip},470)"><rect x="{x}" y="470" width="62" height="190" rx="12" fill="{}"/><path d="{shoe}" fill="{}"/></g>"##,
+        m.pants, m.shoes
     )
 }
 
@@ -199,25 +198,77 @@ fn mouth(e: Expression, speaking: Option<Mouth>) -> String {
     format!(r#"<g id="{id}">{body}</g>"#)
 }
 
-/// Company marks: the logo (as a `data:` URL, any SVG) and the text printed on the uniform.
+/// Blends a `#RRGGBB` colour toward another one (t = 0 keeps it, 1 gives `to`).
+pub fn mix(hex: &str, to: [u8; 3], t: f64) -> String {
+    let c = studio_core::config::rgb(hex).unwrap_or([0, 0, 0]);
+    let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * t).round() as u8;
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        m(c[0], to[0]),
+        m(c[1], to[1]),
+        m(c[2], to[2])
+    )
+}
+
+/// Shade derived from `hex`; the original Tobin IA palette keeps its exact hand-picked shade.
+pub fn shade(hex: &str, tobin_base: &str, tobin_shade: &str, to: [u8; 3], t: f64) -> String {
+    if hex.eq_ignore_ascii_case(tobin_base) {
+        tobin_shade.to_owned()
+    } else {
+        mix(hex, to, t)
+    }
+}
+
+pub const WHITE: [u8; 3] = [255, 255, 255];
+pub const BLACK: [u8; 3] = [0, 0, 0];
+
+/// Company marks: logo (as a `data:` URL, any SVG), text on the uniform, outfit and brand colours.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Marks {
     pub uniform_text: String,
     pub logo_href: String,
+    pub primary: String,
+    pub accent: String,
+    pub jacket: String,
+    pub trim: String,
+    pub pants: String,
+    pub shoes: String,
 }
 
 impl Marks {
     pub fn new(uniform_text: &str, logo_svg: &str) -> Self {
         use base64::Engine;
         let b64 = base64::engine::general_purpose::STANDARD.encode(logo_svg);
+        let d = studio_core::config::Brand::default();
         Self {
             uniform_text: uniform_text.to_owned(),
             logo_href: format!("data:image/svg+xml;base64,{b64}"),
+            primary: d.color_primary,
+            accent: d.color_accent,
+            jacket: d.uniform_jacket,
+            trim: d.uniform_trim,
+            pants: d.uniform_pants,
+            shoes: d.uniform_shoes,
         }
     }
 
+    /// Marks from the brand settings. Colours are validated: they end up inside SVG.
     pub fn from_brand(brand: &studio_core::config::Brand) -> studio_core::Result<Self> {
-        Ok(Self::new(&brand.uniform_text, &brand.logo()?))
+        let colour = |label: &str, v: &str| match studio_core::config::rgb(v.trim()) {
+            Some(_) => Ok(v.trim().to_uppercase()),
+            None => Err(studio_core::StudioError::Config(format!(
+                "couleur « {label} » invalide : « {v} » (format attendu #RRGGBB)."
+            ))),
+        };
+        Ok(Self {
+            primary: colour("principale", &brand.color_primary)?,
+            accent: colour("d'accent", &brand.color_accent)?,
+            jacket: colour("veste", &brand.uniform_jacket)?,
+            trim: colour("bandes de la tenue", &brand.uniform_trim)?,
+            pants: colour("pantalon", &brand.uniform_pants)?,
+            shoes: colour("chaussures", &brand.uniform_shoes)?,
+            ..Self::new(&brand.uniform_text, &brand.logo()?)
+        })
     }
 }
 
@@ -229,6 +280,10 @@ impl Default for Marks {
 
 /// SVG of the character in rig coordinates.
 pub fn character_svg(st: &CharState, marks: &Marks) -> String {
+    let jacket = &marks.jacket;
+    let trim = &marks.trim;
+    let highlight = shade(jacket, "#0040FF", "#2A6DFF", WHITE, 0.17);
+    let cuff = shade(trim, "#001E9E", "#00157A", BLACK, 0.3);
     let a = st.angles;
     let lift = st.lift;
     let marks_flip = if st.flip {
@@ -245,12 +300,14 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
         165.0,
         st.legs,
         "M122 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z",
+        marks,
     ));
     s.push_str(&leg(
         204.0,
         235.0,
         -st.legs,
         "M202 655h76v26a8 8 0 0 1-8 8h-62a8 8 0 0 1-6-14z",
+        marks,
     ));
     s.push_str("</g>");
     s.push_str(&format!(
@@ -262,12 +319,12 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
         arm(
             (BACK_SHOULDER.0, BACK_SHOULDER.1 - lift),
             a.back,
-            DARK_BLUE,
-            "#00157A"
+            trim,
+            &cuff
         )
     ));
     s.push_str(&format!(
-        r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{BLUE}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="#2A6DFF" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{DARK_BLUE}"/><rect x="184" y="232" width="32" height="232" fill="{DARK_BLUE}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><image x="124" y="284" width="32" height="32" href="{}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{:.1}" fill="#FFFFFF">{}</text></g></g>"##,
+        r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{jacket}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="{highlight}" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{trim}"/><rect x="184" y="232" width="32" height="232" fill="{trim}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><image x="124" y="284" width="32" height="32" href="{}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{:.1}" fill="#FFFFFF">{}</text></g></g>"##,
         marks.logo_href,
         // Long company names shrink so they stay on the chest (≈ 220 px wide).
         (220.0 / (marks.uniform_text.chars().count().max(1) as f64 * 0.6)).min(34.0),
@@ -295,8 +352,8 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
         arm(
             (FRONT_SHOULDER.0, FRONT_SHOULDER.1 - lift),
             a.front,
-            BLUE,
-            DARK_BLUE
+            jacket,
+            trim
         )
     ));
     s.push_str("</g>");
@@ -450,6 +507,39 @@ mod tests {
         assert!(
             svg.contains(r#"font-size="14.7""#),
             "long names shrink to fit the chest"
+        );
+    }
+
+    #[test]
+    fn outfit_colours_come_from_the_brand() {
+        let brand = studio_core::config::Brand {
+            uniform_jacket: "#c0392b".into(),
+            uniform_trim: "#7b241c".into(),
+            uniform_pants: "#222222".into(),
+            uniform_shoes: "#5d4037".into(),
+            ..Default::default()
+        };
+        let marks = Marks::from_brand(&brand).unwrap();
+        let svg = character_svg(&state(Pose::Wave, Expression::Happy), &marks);
+        for c in [
+            "#C0392B",
+            "#7B241C",
+            "#222222",
+            "#5D4037",
+            &mix("#C0392B", WHITE, 0.17),
+        ] {
+            assert!(svg.contains(c), "{c}");
+        }
+        for tobin in ["#0040FF", "#001E9E", "#0B1F5C", "#12151F", "#2A6DFF"] {
+            assert!(!svg.contains(tobin), "{tobin} still in the outfit");
+        }
+        let bad = studio_core::config::Brand {
+            uniform_pants: "#000\"/><script>".into(),
+            ..Default::default()
+        };
+        assert!(
+            Marks::from_brand(&bad).is_err(),
+            "colours are validated before reaching the SVG"
         );
     }
 }

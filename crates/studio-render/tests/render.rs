@@ -159,3 +159,23 @@ fn write_pose_sheet() {
         .unwrap();
     }
 }
+
+#[test]
+fn brand_colours_replace_the_tobin_blues_in_one_pass() {
+    use studio_render::scene::recolor;
+    let map = [
+        ("#0040FF", "#00D4FF".to_owned()),
+        ("#00D4FF", "#FF0000".to_owned()),
+    ];
+    assert_eq!(
+        recolor("a#0040FF b#00d4ff url(#x) #12", &map),
+        "a#00D4FF b#FF0000 url(#x) #12"
+    );
+
+    let mut comp = demo_comp(Format::Vertical);
+    comp.marks.primary = "#C0392B".into();
+    comp.marks.accent = "#F1C40F".into();
+    let svg = comp.frame_svg(1.5);
+    assert!(svg.contains("#C0392B") && svg.contains("#F1C40F"));
+    assert!(!svg.contains("#00D4FF"), "accent replaced everywhere");
+}

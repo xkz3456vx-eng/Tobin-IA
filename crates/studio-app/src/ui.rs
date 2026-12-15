@@ -2,7 +2,7 @@
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, TextureHandle, Vec2};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use studio_core::claude::{find_cli, Claude, Usage, VideoRequest};
@@ -22,18 +22,66 @@ use studio_render::scene::{logo_document, Composition};
 const NIGHT: Color32 = Color32::from_rgb(0x03, 0x07, 0x16);
 const NIGHT2: Color32 = Color32::from_rgb(0x07, 0x10, 0x33);
 const BORDER: Color32 = Color32::from_rgb(0x1B, 0x2A, 0x66);
-const BLUE: Color32 = Color32::from_rgb(0x00, 0x40, 0xFF);
-const LIGHT_BLUE: Color32 = Color32::from_rgb(0x7A, 0x9C, 0xFF);
-const CYAN: Color32 = Color32::from_rgb(0x00, 0xD4, 0xFF);
 const TEXT: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF5);
 const MUTED: Color32 = Color32::from_rgb(0x71, 0x80, 0x96);
 const INPUT: Color32 = Color32::from_rgb(0x04, 0x0B, 0x24);
 const HOVER: Color32 = Color32::from_rgb(0x0D, 0x1A, 0x4D);
-const DARK_BLUE: Color32 = Color32::from_rgb(0x00, 0x1E, 0x9E);
 const TEXT2: Color32 = Color32::from_rgb(0xA9, 0xB4, 0xD0);
 const OK: Color32 = Color32::from_rgb(0x3C, 0x8C, 0x52);
 const WARN: Color32 = Color32::from_rgb(0xE8, 0xA3, 0x3D);
 const ERR: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
+
+// Brand colours of the interface (Réglages → Marque); Tobin IA blues by default.
+static PRIMARY: AtomicU32 = AtomicU32::new(0x0040FF);
+static ACCENT: AtomicU32 = AtomicU32::new(0x00D4FF);
+
+fn rgb32(v: u32) -> Color32 {
+    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+}
+
+fn blue() -> Color32 {
+    rgb32(PRIMARY.load(Ordering::Relaxed))
+}
+
+fn cyan() -> Color32 {
+    rgb32(ACCENT.load(Ordering::Relaxed))
+}
+
+fn light_blue() -> Color32 {
+    match PRIMARY.load(Ordering::Relaxed) {
+        0x0040FF => rgb32(0x7A9CFF),
+        _ => blue().lerp_to_gamma(Color32::WHITE, 0.48),
+    }
+}
+
+fn dark_blue() -> Color32 {
+    match PRIMARY.load(Ordering::Relaxed) {
+        0x0040FF => rgb32(0x001E9E),
+        _ => blue().lerp_to_gamma(Color32::BLACK, 0.4),
+    }
+}
+
+fn set_theme_colours(m: &Marks) {
+    let v = |hex: &str| {
+        studio_core::config::rgb(hex)
+            .map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32)
+    };
+    PRIMARY.store(v(&m.primary).unwrap_or(0x0040FF), Ordering::Relaxed);
+    ACCENT.store(v(&m.accent).unwrap_or(0x00D4FF), Ordering::Relaxed);
+}
+
+/// Colour picker row (Grid) for a `#RRGGBB` setting.
+fn colour_row(ui: &mut egui::Ui, label: &str, hex: &mut String) {
+    ui.label(label);
+    let mut c = studio_core::config::rgb(hex).unwrap_or([0, 0, 0]);
+    ui.horizontal(|ui| {
+        if ui.color_edit_button_srgb(&mut c).changed() {
+            *hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+        }
+        ui.label(caption(hex.as_str()));
+    });
+    ui.end_row();
+}
 
 fn rgba_icon(svg: &str, size: u32) -> (u32, u32, Vec<u8>) {
     (
@@ -179,9 +227,9 @@ fn style(ctx: &egui::Context) {
         v.window_fill = NIGHT2;
         v.extreme_bg_color = INPUT;
         v.faint_bg_color = NIGHT2;
-        v.selection.bg_fill = BLUE;
+        v.selection.bg_fill = blue();
         v.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        v.hyperlink_color = LIGHT_BLUE;
+        v.hyperlink_color = light_blue();
         v.slider_trailing_fill = true;
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
@@ -192,9 +240,9 @@ fn style(ctx: &egui::Context) {
         v.widgets.hovered.weak_bg_fill = HOVER;
         v.widgets.hovered.bg_fill = HOVER;
         v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, LIGHT_BLUE);
-        v.widgets.active.weak_bg_fill = DARK_BLUE;
-        v.widgets.active.bg_fill = DARK_BLUE;
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, light_blue());
+        v.widgets.active.weak_bg_fill = dark_blue();
+        v.widgets.active.bg_fill = dark_blue();
         v.widgets.open.weak_bg_fill = HOVER;
         for w in [
             &mut v.widgets.inactive,
@@ -247,7 +295,7 @@ fn primary(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
     ui.add_enabled(
         enabled,
         egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
-            .fill(BLUE)
+            .fill(blue())
             .stroke(Stroke::NONE)
             .min_size(Vec2::new(0.0, 40.0)),
     )
@@ -258,7 +306,7 @@ fn primary_wide(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response 
     ui.add_enabled(
         enabled,
         egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
-            .fill(BLUE)
+            .fill(blue())
             .stroke(Stroke::NONE)
             .min_size(Vec2::new(w, 44.0)),
     )
@@ -350,13 +398,17 @@ fn hash_of(v: &impl serde::Serialize, extra: &str) -> u64 {
 
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
-        style(&cc.egui_ctx);
-        let (cfg, error) = match Config::load() {
+        let (cfg, mut error) = match Config::load() {
             Ok(c) => (c, None),
             Err(e) => (Config::default(), Some(e.to_string())),
         };
         let (tx, rx) = channel();
-        let marks = Marks::from_brand(&cfg.brand).unwrap_or_default();
+        let marks = Marks::from_brand(&cfg.brand).unwrap_or_else(|e| {
+            error = Some(e.to_string());
+            Marks::default()
+        });
+        set_theme_colours(&marks);
+        style(&cc.egui_ctx);
         let (w, h, rgba) = rgba_icon(&logo_document(&marks.logo_href, 96), 96);
         let ffmpeg_ok = Ff::locate(&cfg.paths).is_ok();
         let voice_test = cfg.elevenlabs.voice_id.is_empty();
@@ -640,6 +692,8 @@ impl App {
             Ok(m) => self.marks = m,
             Err(e) => self.error = Some(e.to_string()),
         }
+        set_theme_colours(&self.marks);
+        style(ctx);
         let (w, h, rgba) = rgba_icon(&logo_document(&self.marks.logo_href, 96), 96);
         self.logo = texture(ctx, "logo", w, h, &rgba);
         self.thumbs.clear();
@@ -733,11 +787,11 @@ impl App {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), sense);
         let p = ui.painter();
         if active {
-            p.rect_filled(rect, 10.0, BLUE.gamma_multiply(0.22));
+            p.rect_filled(rect, 10.0, blue().gamma_multiply(0.22));
             p.rect_filled(
                 egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
                 2.0,
-                BLUE,
+                blue(),
             );
         } else if resp.hovered() && enabled {
             p.rect_filled(rect, 10.0, Color32::from_white_alpha(8));
@@ -747,7 +801,7 @@ impl App {
             (None, _) => (Color32::TRANSPARENT, "⚙".to_owned()),
             (Some(_), true) if !active => (OK, "✓".to_owned()),
             (Some(n), _) => (
-                if active { BLUE } else { Color32::TRANSPARENT },
+                if active { blue() } else { Color32::TRANSPARENT },
                 n.to_string(),
             ),
         };
@@ -810,17 +864,17 @@ impl App {
                 );
             });
             ui.add_space(8.0);
-            chip(ui, self.export_format.name(), BLUE);
+            chip(ui, self.export_format.name(), blue());
             let (state, color) = match (
                 &self.busy,
                 &self.error,
                 &self.project.storyboard,
                 &self.last_output,
             ) {
-                (Some(_), _, _, _) => ("En cours", CYAN),
+                (Some(_), _, _, _) => ("En cours", cyan()),
                 (_, Some(_), _, _) => ("Erreur", ERR),
                 (_, _, _, Some(_)) => ("Vidéo prête", OK),
-                (_, _, Some(_), _) => ("Storyboard prêt", LIGHT_BLUE),
+                (_, _, Some(_), _) => ("Storyboard prêt", light_blue()),
                 _ => ("Brouillon", MUTED),
             };
             chip(ui, state, color);
@@ -873,7 +927,7 @@ impl App {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(b) = &self.busy {
                     ui.spinner();
-                    ui.label(RichText::new(b).size(13.0).color(CYAN));
+                    ui.label(RichText::new(b).size(13.0).color(cyan()));
                 } else {
                     ui.add(
                         egui::Label::new(RichText::new(&self.status).size(13.0).color(TEXT2))
@@ -995,15 +1049,15 @@ impl App {
                             ] {
                                 let selected = self.project.format == Some(f);
                                 let fr = egui::Frame::default()
-                                    .fill(if selected { BLUE.gamma_multiply(0.22) } else { NIGHT })
-                                    .stroke(Stroke::new(if selected { 2.0_f32 } else { 1.0 }, if selected { BLUE } else { BORDER }))
+                                    .fill(if selected { blue().gamma_multiply(0.22) } else { NIGHT })
+                                    .stroke(Stroke::new(if selected { 2.0_f32 } else { 1.0 }, if selected { blue() } else { BORDER }))
                                     .corner_radius(CornerRadius::same(12))
                                     .inner_margin(12.0);
                                 let r = fr.show(ui, |ui| {
                                     ui.set_width(138.0);
                                     ui.vertical_centered(|ui| {
                                         let (rect, _) = ui.allocate_exact_size(Vec2::new(80.0, 58.0), egui::Sense::hover());
-                                        let color = if selected { Color32::WHITE } else { LIGHT_BLUE };
+                                        let color = if selected { Color32::WHITE } else { light_blue() };
                                         ui.painter().rect_stroke(egui::Rect::from_center_size(rect.center(), size), 5.0, Stroke::new(2.0_f32, color), egui::StrokeKind::Inside);
                                         ui.label(RichText::new(label).strong().color(Color32::WHITE));
                                         ui.label(caption(sub));
@@ -1165,8 +1219,8 @@ impl App {
         ui.label(RichText::new(&sb.summary).color(TEXT2));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            chip(ui, &format!("{} scènes", sb.scenes.len()), LIGHT_BLUE);
-            chip(ui, &format!("≈ {:.0} s", comp.duration()), LIGHT_BLUE);
+            chip(ui, &format!("{} scènes", sb.scenes.len()), light_blue());
+            chip(ui, &format!("≈ {:.0} s", comp.duration()), light_blue());
             if let Some(target) = sb.target_duration_s {
                 chip(ui, &format!("cible {target:.0} s"), MUTED);
                 if comp.duration() > target * 1.15 {
@@ -1253,7 +1307,7 @@ impl App {
                                     .fill(NIGHT2)
                                     .stroke(Stroke::new(
                                         if selected { 2.0_f32 } else { 1.0 },
-                                        if selected { BLUE } else { BORDER },
+                                        if selected { blue() } else { BORDER },
                                     ))
                                     .corner_radius(CornerRadius::same(16))
                                     .inner_margin(10.0)
@@ -1277,13 +1331,13 @@ impl App {
                                             }
                                         });
                                         ui.horizontal(|ui| {
-                                            chip(ui, &format!("{}", i + 1), BLUE);
+                                            chip(ui, &format!("{}", i + 1), blue());
                                             chip(
                                                 ui,
                                                 &format!("{dur:.1} s").replace('.', ","),
                                                 TEXT2,
                                             );
-                                            chip(ui, s.purpose.name(), LIGHT_BLUE);
+                                            chip(ui, s.purpose.name(), light_blue());
                                         });
                                         let narr: String = s.narration.chars().take(120).collect();
                                         ui.label(
@@ -1634,7 +1688,7 @@ impl App {
                     for (step, state) in &self.steps {
                         let (icon, color) = match state {
                             StepState::Waiting => ("○", MUTED),
-                            StepState::Running => ("●", CYAN),
+                            StepState::Running => ("●", cyan()),
                             StepState::Done => ("✓", OK),
                             StepState::Failed => ("✗", ERR),
                         };
@@ -1655,7 +1709,7 @@ impl App {
                         ui.add(
                             egui::ProgressBar::new(done as f32 / total as f32)
                                 .text(format!("Images {done} / {total}"))
-                                .fill(BLUE)
+                                .fill(blue())
                                 .corner_radius(CornerRadius::same(8)),
                         );
                     }
@@ -1889,7 +1943,24 @@ impl App {
                     });
                     ui.end_row();
                 });
-                ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Le logo et le texte s'appliquent à l'enregistrement."));
+                ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Logo, texte et couleurs s'appliquent à l'enregistrement."));
+                ui.add_space(6.0);
+                ui.label(RichText::new("Couleurs et tenue").strong());
+                egui::Grid::new("colours_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                    let b = &mut self.cfg.brand;
+                    colour_row(ui, "Couleur principale (boutons, pastilles, décors)", &mut b.color_primary);
+                    colour_row(ui, "Couleur d'accent (mot en cours des sous-titres)", &mut b.color_accent);
+                    colour_row(ui, "Veste du personnage", &mut b.uniform_jacket);
+                    colour_row(ui, "Bandes et poignets", &mut b.uniform_trim);
+                    colour_row(ui, "Pantalon", &mut b.uniform_pants);
+                    colour_row(ui, "Chaussures", &mut b.uniform_shoes);
+                });
+                if ui.small_button("Rétablir les couleurs Tobin IA").clicked() {
+                    let d = studio_core::config::Brand::default();
+                    let b = &mut self.cfg.brand;
+                    (b.color_primary, b.color_accent) = (d.color_primary, d.color_accent);
+                    (b.uniform_jacket, b.uniform_trim, b.uniform_pants, b.uniform_shoes) = (d.uniform_jacket, d.uniform_trim, d.uniform_pants, d.uniform_shoes);
+                }
                 let defaults = [
                     ("Faits autorisés pour l'IA", "facts", studio_core::BRAND_FACTS),
                     ("Prompt système (envoyé à chaque appel)", "system", studio_core::claude::SYSTEM_PROMPT),

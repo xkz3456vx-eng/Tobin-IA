@@ -134,6 +134,15 @@ pub struct Brand {
     pub facts: String,
     /// System prompt sent with every AI call; empty = bundled `prompts/systeme-video.md`.
     pub system_prompt: String,
+    /// Brand colour (#RRGGBB): buttons, text pills, props, studio set.
+    pub color_primary: String,
+    /// Highlight colour (#RRGGBB): current subtitle word, glows.
+    pub color_accent: String,
+    /// Character outfit colours (#RRGGBB).
+    pub uniform_jacket: String,
+    pub uniform_trim: String,
+    pub uniform_pants: String,
+    pub uniform_shoes: String,
 }
 
 impl Default for Brand {
@@ -145,6 +154,12 @@ impl Default for Brand {
             logo_svg: String::new(),
             facts: String::new(),
             system_prompt: String::new(),
+            color_primary: "#0040FF".into(),
+            color_accent: "#00D4FF".into(),
+            uniform_jacket: "#0040FF".into(),
+            uniform_trim: "#001E9E".into(),
+            uniform_pants: "#0B1F5C".into(),
+            uniform_shoes: "#12151F".into(),
         }
     }
 }
@@ -182,6 +197,16 @@ impl Brand {
         }
         Ok(text)
     }
+}
+
+/// Parses a `#RRGGBB` colour. Anything else is refused: colours are written into SVG.
+pub fn rgb(hex: &str) -> Option<[u8; 3]> {
+    let h = hex.strip_prefix('#')?;
+    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
 fn dirs() -> Option<directories::ProjectDirs> {
@@ -231,6 +256,14 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn colours_are_strict_hex() {
+        assert_eq!(super::rgb("#0040ff"), Some([0, 0x40, 0xFF]));
+        for bad in ["0040FF", "#0040F", "#0040FG", "#000\"/><script>", ""] {
+            assert_eq!(super::rgb(bad), None, "{bad}");
+        }
+    }
+
     #[test]
     fn example_config_parses_and_roundtrips() {
         let cfg: super::Config =

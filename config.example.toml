@@ -26,6 +26,12 @@ uniform_text = "Tobin IA"         # texte sur la tenue du personnage
 logo_svg = ""                     # chemin d'un logo SVG ; vide = logo d'origine
 facts = ""                        # faits autorisés pour l'IA ; vide = tobin_facts.md
 system_prompt = ""                # prompt système ; vide = prompts/systeme-video.md
+color_primary = "#0040FF"         # couleur principale : boutons, pastilles, accessoires, décors
+color_accent = "#00D4FF"          # couleur d'accent : mot en cours des sous-titres, reflets
+uniform_jacket = "#0040FF"        # tenue du personnage : veste
+uniform_trim = "#001E9E"          # bandes et poignets
+uniform_pants = "#0B1F5C"         # pantalon
+uniform_shoes = "#12151F"         # chaussures
 
 [elevenlabs]
 voice_id = ""                     # identifiant d'une voix EXISTANTE et autorisée (l'app ne crée ni ne clone de voix)
