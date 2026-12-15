@@ -20,8 +20,12 @@ else
 fi
 cp "$EXE" "$DIR/Tobin IA Video Studio.exe"
 
-# FFmpeg (BtbN builds, GPL with libx264), shared variant: small executables + DLLs.
-curl -fsSL -o "$WORK/ffmpeg.zip" https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip
+# FFmpeg 8.1 (gyan.dev build, GPL with libx264), shared variant: executables + DLLs.
+# Pinned version and SHA-256: a replaced upstream archive stops the build.
+FF_URL=https://github.com/GyanD/codexffmpeg/releases/download/8.1/ffmpeg-8.1-full_build-shared.zip
+FF_SHA256=e184e012ca9a3527ed45d61f8e250c50b07b8661d90849820ea754239049efb4
+curl -fsSL -o "$WORK/ffmpeg.zip" "$FF_URL"
+echo "$FF_SHA256  $WORK/ffmpeg.zip" | sha256sum -c -
 unzip -q "$WORK/ffmpeg.zip" -d "$WORK/ff"
 BIN=$(echo "$WORK"/ff/*/bin)
 cp "$BIN"/ffmpeg.exe "$BIN"/ffprobe.exe "$BIN"/*.dll "$DIR/ffmpeg/"

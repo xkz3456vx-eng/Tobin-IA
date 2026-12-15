@@ -1843,7 +1843,10 @@ impl App {
     }
 
     fn snapshot(&mut self, ctx: &egui::Context, mp4: &std::path::Path) -> Option<TextureHandle> {
-        let png = std::env::temp_dir().join("tobin-studio-preview.png");
+        // In the user's own data folder, not the shared temp directory (another user could plant a link there).
+        let dir = self.data_dir.join("cache");
+        std::fs::create_dir_all(&dir).ok()?;
+        let png = dir.join("apercu.png");
         let ff = Ff::locate(&self.cfg.paths).ok()?;
         ff.snapshot(
             mp4,

@@ -15,6 +15,11 @@ fn options() -> &'static usvg::Options<'static> {
         usvg::Options {
             font_family: "Inter".into(),
             fontdb: Arc::new(db),
+            // Only embedded data: images; a logo SVG must not pull files from disk or elsewhere.
+            image_href_resolver: usvg::ImageHrefResolver {
+                resolve_string: Box::new(|_, _| None),
+                ..Default::default()
+            },
             ..Default::default()
         }
     })
@@ -51,4 +56,22 @@ pub fn render_png(svg: &str, path: &std::path::Path) -> Result<()> {
     pixmap
         .save_png(path)
         .map_err(|e| StudioError::Render(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn external_image_links_are_ignored() {
+        let png = std::env::temp_dir().join(format!("tobin-href-{}.png", std::process::id()));
+        let mut p = super::tiny_skia::Pixmap::new(4, 4).unwrap();
+        p.fill(super::tiny_skia::Color::WHITE);
+        p.save_png(&png).unwrap();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4"><image width="4" height="4" xlink:href="{}"/></svg>"#,
+            png.display()
+        );
+        let rgba = super::render(&svg, 4, 4).unwrap();
+        assert!(rgba.iter().all(|&b| b == 0), "a file on disk was drawn");
+        let _ = std::fs::remove_file(png);
+    }
 }

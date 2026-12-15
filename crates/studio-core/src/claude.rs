@@ -320,9 +320,16 @@ impl Claude {
             }
         }
         let system_file = unique_temp("tobin-studio-systeme", ".md");
-        std::fs::write(&system_file, self.brand.system_prompt())?;
+        // create_new / create_dir: never reuse a name another user planted in the shared temp folder.
+        std::io::Write::write_all(
+            &mut std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&system_file)?,
+            self.brand.system_prompt().as_bytes(),
+        )?;
         let workdir = unique_temp("tobin-studio-ia", "");
-        std::fs::create_dir_all(&workdir)?;
+        std::fs::create_dir(&workdir)?;
         let answer_file = workdir.join("reponse.txt");
         let (name, hint) = match kind {
             Connection::Codex => ("Codex", "lancez « codex login » une fois dans un terminal"),
