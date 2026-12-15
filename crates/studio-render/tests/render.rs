@@ -72,7 +72,7 @@ fn uniform_text_is_actually_drawn() {
     let wrap = |body: String| {
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700">{body}</svg>"#)
     };
-    let svg = rig::character_svg(&st);
+    let svg = rig::character_svg(&st, &rig::Marks::default());
     let a = raster::render(&wrap(svg.clone()), 400, 700).unwrap();
     let b = raster::render(&wrap(svg.replace(">Tobin IA</text>", "></text>")), 400, 700).unwrap();
     assert!(diff(&a, &b, 400, (110, 330, 290, 380)) > 5.0);
@@ -146,7 +146,7 @@ fn every_scene_kind_renders() {
 #[ignore = "writes target/pose_sheet.png for a visual check"]
 fn write_pose_sheet() {
     raster::render_png(
-        &rig::sheet_svg(),
+        &rig::sheet_svg(&rig::Marks::default()),
         std::path::Path::new("../../target/pose_sheet.png"),
     )
     .unwrap();

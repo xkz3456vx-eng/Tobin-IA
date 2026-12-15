@@ -11,6 +11,8 @@ pub struct Config {
     pub elevenlabs: ElevenCfg,
     pub paths: Paths,
     pub video: VideoCfg,
+    /// Company identity: everything a reseller changes to rebrand the studio.
+    pub brand: Brand,
     /// Word → spoken form applied before text-to-speech (e.g. "n8n" = "n huit n").
     pub pronunciations: BTreeMap<String, String>,
 }
@@ -24,6 +26,8 @@ pub enum Connection {
     Api,
     /// The `claude` command (Claude Code) and its own login, e.g. a Claude subscription.
     ClaudeCode,
+    /// The `codex` command (OpenAI Codex CLI) and its own login, e.g. a ChatGPT subscription.
+    Codex,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -32,6 +36,10 @@ pub struct ClaudeCfg {
     pub connection: Connection,
     /// Path of the `claude` command; empty = PATH and the usual install folders.
     pub cli_path: String,
+    /// Path of the `codex` command; empty = PATH and the usual install folders.
+    pub codex_path: String,
+    /// Model passed to Codex (`-m`); empty = Codex's own default.
+    pub codex_model: String,
     /// Claude Opus model ID. The app never switches to another model on its own.
     pub model: String,
     pub max_tokens: u32,
@@ -47,6 +55,8 @@ impl Default for ClaudeCfg {
         Self {
             connection: Connection::Api,
             cli_path: String::new(),
+            codex_path: String::new(),
+            codex_model: String::new(),
             model: "claude-opus-5-5".into(),
             max_tokens: 16000,
             timeout_s: 600,
@@ -110,6 +120,70 @@ impl Default for VideoCfg {
     }
 }
 
+/// Company identity. Empty text fields fall back to the bundled Tobin IA defaults.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Brand {
+    pub company_name: String,
+    pub product_name: String,
+    /// Text printed on the character's uniform.
+    pub uniform_text: String,
+    /// Path of an SVG logo; empty = bundled logo.
+    pub logo_svg: String,
+    /// Facts the AI may use about the company; empty = bundled `tobin_facts.md`.
+    pub facts: String,
+    /// System prompt sent with every AI call; empty = bundled `prompts/systeme-video.md`.
+    pub system_prompt: String,
+}
+
+impl Default for Brand {
+    fn default() -> Self {
+        Self {
+            company_name: "Tobin IA".into(),
+            product_name: "Tobin IA Vidéo Studio".into(),
+            uniform_text: "Tobin IA".into(),
+            logo_svg: String::new(),
+            facts: String::new(),
+            system_prompt: String::new(),
+        }
+    }
+}
+
+impl Brand {
+    pub fn facts(&self) -> &str {
+        if self.facts.trim().is_empty() {
+            crate::BRAND_FACTS
+        } else {
+            &self.facts
+        }
+    }
+
+    pub fn system_prompt(&self) -> &str {
+        if self.system_prompt.trim().is_empty() {
+            crate::claude::SYSTEM_PROMPT
+        } else {
+            &self.system_prompt
+        }
+    }
+
+    /// Logo SVG source (custom file or bundled logo).
+    pub fn logo(&self) -> Result<String> {
+        if self.logo_svg.trim().is_empty() {
+            return Ok(crate::DEFAULT_LOGO_SVG.to_owned());
+        }
+        let text = std::fs::read_to_string(self.logo_svg.trim()).map_err(|e| {
+            StudioError::Config(format!("logo « {} » illisible : {e}", self.logo_svg))
+        })?;
+        if !text.contains("<svg") {
+            return Err(StudioError::Config(format!(
+                "« {} » n'est pas un fichier SVG.",
+                self.logo_svg
+            )));
+        }
+        Ok(text)
+    }
+}
+
 fn dirs() -> Option<directories::ProjectDirs> {
     directories::ProjectDirs::from("fr", "Tobin IA", "Tobin IA Video Studio")
 }
@@ -162,6 +236,8 @@ mod tests {
         let cfg: super::Config =
             toml::from_str(include_str!("../../../config.example.toml")).unwrap();
         assert_eq!(cfg.claude.model, "claude-opus-5-5");
+        assert_eq!(cfg.brand, super::Brand::default());
+        assert_eq!(cfg.brand.system_prompt(), crate::claude::SYSTEM_PROMPT);
         let again: super::Config = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
         assert_eq!(again.elevenlabs.model_id, cfg.elevenlabs.model_id);
     }

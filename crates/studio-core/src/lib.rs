@@ -14,8 +14,10 @@ pub mod voice;
 
 pub use error::{Result, StudioError};
 
-/// Brand facts handed to Claude as data (single source of truth for the brand).
+/// Default brand facts handed to the AI as data (replaceable in Réglages → Marque).
 pub const BRAND_FACTS: &str = include_str!("../../../tobin_facts.md");
+/// Default company logo (replaceable in Réglages → Marque).
+pub const DEFAULT_LOGO_SVG: &str = include_str!("../../../assets/brand/logo-tobin-ia.svg");
 
 /// A child process that never opens a console window (Windows GUI app).
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {

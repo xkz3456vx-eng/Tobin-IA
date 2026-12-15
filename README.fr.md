@@ -78,14 +78,31 @@ tobin-studio planche --out out/personnage.png                              # tou
 
 `generate` et `render` sans `--voix-test` font des **appels payants** (Claude, ElevenLabs).
 
-## Connexion à Claude : clé API ou Claude Code
+## Personnaliser pour une autre entreprise (marque blanche)
 
-Deux possibilités, au choix dans **Réglages → Connexion à Claude** (ou `claude.connection` dans `config.toml`) :
+**Réglages → Marque et entreprise** (ou la section `[brand]` de `config.toml`) :
+
+| Réglage | Effet |
+|---|---|
+| Nom de l'entreprise | barre latérale |
+| Nom du logiciel | titre de la fenêtre |
+| Texte sur la tenue | inscription sur la tenue du personnage (la taille s'adapte aux noms longs) |
+| Logo (SVG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; glisser un fichier `.svg` sur la fenêtre Réglages suffit |
+| Faits autorisés pour l'IA | seuls faits que l'IA peut affirmer sur l'entreprise |
+| Prompt système | consignes envoyées à chaque appel (Claude API, Claude Code ou Codex) |
+
+Un texte vide reprend la version d'origine. Le prompt système d'origine nomme Tobin IA et OCC MIND : pour une autre entreprise, cliquez sur « Personnaliser » et adaptez-le. Le personnage (visage, tenue bleue) et les couleurs de l'interface ne changent pas dans cette version.
+
+## Connexion à l'IA : clé API, Claude Code ou Codex
+
+Trois possibilités, au choix dans **Réglages → Connexion à l'IA** (ou `claude.connection` dans `config.toml`) :
 
 - **Clé API Anthropic** (`connection = "api"`) : facturation à l'usage sur la console Anthropic.
 - **Claude Code** (`connection = "claude_code"`) : l'application lance la commande `claude -p` et utilise **la connexion de Claude Code**, par exemple votre abonnement Claude, sans clé API. Installez Claude Code, lancez `claude` une fois dans un terminal pour vous connecter, puis choisissez cette option. L'application transmet le même prompt système (`--system-prompt-file`), le même modèle Opus (`--model`), désactive tous les outils (`--tools ""`) et envoie le sujet sur l'entrée standard. Si la commande n'est pas trouvée automatiquement, indiquez son chemin (bouton « Détecter »).
 
-Dans les deux cas : mêmes validations du JSON, mêmes corrections (deux au plus), aucun repli vers un autre modèle. La CLI suit le même réglage : `tobin-studio generate …` utilise la connexion choisie.
+- **Codex** (`connection = "codex"`) : l'application lance `codex exec` et utilise la connexion de Codex (par exemple un abonnement ChatGPT). Le prompt système est passé comme instructions du modèle (`model_instructions_file`), le sujet sur l'entrée standard, dans un dossier vide et un bac à sable en lecture seule. Modèle : `codex_model` (vide = celui de Codex). Lancez `codex login` une fois avant.
+
+Dans tous les cas : mêmes validations du JSON, mêmes corrections (deux au plus), aucun repli vers un autre modèle. La CLI suit le même réglage : `tobin-studio generate …` utilise la connexion choisie.
 
 ## Clés API
 

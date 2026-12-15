@@ -151,6 +151,7 @@ fn render(
         crf: cfg.video.crf,
         loudnorm: cfg.video.loudnorm,
         pronunciations: cfg.pronunciations.clone(),
+        marks: studio_render::rig::Marks::from_brand(&cfg.brand)?,
     };
     if matches!(voice, Voice::Test) {
         demo::install_audio(&opt.cache_dir)?;
@@ -211,7 +212,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     ))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let claude = Claude::from_config(&cfg.claude)?;
+            let claude = Claude::from_config(&cfg)?;
             eprintln!("▶ Claude ({}) écrit le storyboard…", cfg.claude.model);
             let req = VideoRequest {
                 subject: sujet,
@@ -270,16 +271,16 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Planche { out } => {
             std::fs::create_dir_all(out.parent().unwrap_or(std::path::Path::new(".")))?;
-            studio_render::raster::render_png(&studio_render::rig::sheet_svg(), &out)?;
+            studio_render::raster::render_png(
+                &studio_render::rig::sheet_svg(&studio_render::rig::Marks::from_brand(&cfg.brand)?),
+                &out,
+            )?;
             println!("{}", out.display());
             Ok(())
         }
         Cmd::Icone { out, taille } => {
-            let svg = studio_render::scene::LOGO_SVG.replacen(
-                "width=\"400\" height=\"400\"",
-                &format!("width=\"{taille}\" height=\"{taille}\""),
-                1,
-            );
+            let marks = studio_render::rig::Marks::from_brand(&cfg.brand)?;
+            let svg = studio_render::scene::logo_document(&marks.logo_href, taille);
             studio_render::raster::render_png(&svg, &out)?;
             println!("{}", out.display());
             Ok(())

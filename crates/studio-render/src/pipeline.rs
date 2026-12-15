@@ -65,6 +65,8 @@ pub struct Options {
     pub crf: u32,
     pub loudnorm: bool,
     pub pronunciations: BTreeMap<String, String>,
+    /// Company logo and uniform text drawn in the video.
+    pub marks: crate::rig::Marks,
 }
 
 #[derive(Debug)]
@@ -137,7 +139,8 @@ pub fn produce(
     on(Event::Done(Step::Voice));
 
     on(Event::Started(Step::Narration));
-    let comp = Composition::new(sb.clone(), opt.format, audio, opt.subtitles);
+    let mut comp = Composition::new(sb.clone(), opt.format, audio, opt.subtitles);
+    comp.marks = opt.marks.clone();
     let total_s = comp.duration();
     if let Some(dir) = opt.out.parent() {
         std::fs::create_dir_all(dir)?;

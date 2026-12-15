@@ -16,7 +16,8 @@ use studio_core::{validate, Result, StudioError};
 use studio_render::ffmpeg::Ff;
 use studio_render::pipeline::{self, Event, Output, Step};
 use studio_render::raster;
-use studio_render::scene::{Composition, LOGO_SVG};
+use studio_render::rig::Marks;
+use studio_render::scene::{logo_document, Composition};
 
 const NIGHT: Color32 = Color32::from_rgb(0x03, 0x07, 0x16);
 const NIGHT2: Color32 = Color32::from_rgb(0x07, 0x10, 0x33);
@@ -43,10 +44,12 @@ fn rgba_icon(svg: &str, size: u32) -> (u32, u32, Vec<u8>) {
 }
 
 pub fn run() -> std::result::Result<(), String> {
-    let (w, h, rgba) = rgba_icon(LOGO_SVG, 128);
+    let cfg = Config::load().unwrap_or_default();
+    let marks = Marks::from_brand(&cfg.brand).unwrap_or_default();
+    let (w, h, rgba) = rgba_icon(&logo_document(&marks.logo_href, 128), 128);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Tobin IA Vidéo Studio")
+            .with_title(cfg.brand.product_name.clone())
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([1100.0, 720.0])
             .with_icon(Arc::new(egui::IconData {
@@ -57,7 +60,7 @@ pub fn run() -> std::result::Result<(), String> {
         ..Default::default()
     };
     eframe::run_native(
-        "Tobin IA Vidéo Studio",
+        &cfg.brand.product_name,
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
@@ -127,6 +130,8 @@ struct App {
     /// Cached so the OS keychain is not read on every frame.
     keys: [KeySource; 2],
     cli: Option<std::result::Result<PathBuf, String>>,
+    /// Company logo and uniform text (Réglages → Marque).
+    marks: Marks,
 }
 
 fn texture(ctx: &egui::Context, name: &str, w: u32, h: u32, rgba: &[u8]) -> TextureHandle {
@@ -351,7 +356,8 @@ impl App {
             Err(e) => (Config::default(), Some(e.to_string())),
         };
         let (tx, rx) = channel();
-        let (w, h, rgba) = rgba_icon(LOGO_SVG, 96);
+        let marks = Marks::from_brand(&cfg.brand).unwrap_or_default();
+        let (w, h, rgba) = rgba_icon(&logo_document(&marks.logo_href, 96), 96);
         let ffmpeg_ok = Ff::locate(&cfg.paths).is_ok();
         let voice_test = cfg.elevenlabs.voice_id.is_empty();
         let mut app = Self {
@@ -393,6 +399,7 @@ impl App {
             sheet: None,
             keys: [KeySource::Missing; 2],
             cli: None,
+            marks,
         };
         app.refresh_status();
         app
@@ -425,7 +432,7 @@ impl App {
     }
 
     fn claude(&self) -> Result<Claude> {
-        Claude::from_config(&self.cfg.claude)
+        Claude::from_config(&self.cfg)
     }
 
     fn handle(&mut self, msg: Msg, ctx: &egui::Context) {
@@ -560,6 +567,7 @@ impl App {
             crf: self.cfg.video.crf,
             loudnorm: self.cfg.video.loudnorm,
             pronunciations: self.cfg.pronunciations.clone(),
+            marks: self.marks.clone(),
         };
         self.steps = Step::ALL.iter().map(|&s| (s, StepState::Waiting)).collect();
         self.frames = (0, 0);
@@ -598,10 +606,12 @@ impl App {
             secrets::key_source(KeyKind::Anthropic),
             secrets::key_source(KeyKind::ElevenLabs),
         ];
-        self.cli = match self.cfg.claude.connection {
+        let c = &self.cfg.claude;
+        self.cli = match c.connection {
             Connection::ClaudeCode => {
-                Some(find_cli(&self.cfg.claude.cli_path).map_err(|e| e.to_string()))
+                Some(find_cli(&c.cli_path, "claude").map_err(|e| e.to_string()))
             }
+            Connection::Codex => Some(find_cli(&c.codex_path, "codex").map_err(|e| e.to_string())),
             Connection::Api => None,
         };
         self.ffmpeg_ok = Ff::locate(&self.cfg.paths).is_ok();
@@ -611,16 +621,41 @@ impl App {
     fn claude_ready(&self) -> bool {
         match self.cfg.claude.connection {
             Connection::Api => self.keys[0] != KeySource::Missing,
-            Connection::ClaudeCode => matches!(self.cli, Some(Ok(_))),
+            Connection::ClaudeCode | Connection::Codex => matches!(self.cli, Some(Ok(_))),
         }
+    }
+
+    /// Name shown to the user for the AI connection.
+    fn ai_name(&self) -> &'static str {
+        match self.cfg.claude.connection {
+            Connection::Api => "Claude API",
+            Connection::ClaudeCode => "Claude Code",
+            Connection::Codex => "Codex",
+        }
+    }
+
+    /// Reloads the company logo and uniform text after the brand settings changed.
+    fn apply_brand(&mut self, ctx: &egui::Context) {
+        match Marks::from_brand(&self.cfg.brand) {
+            Ok(m) => self.marks = m,
+            Err(e) => self.error = Some(e.to_string()),
+        }
+        let (w, h, rgba) = rgba_icon(&logo_document(&self.marks.logo_href, 96), 96);
+        self.logo = texture(ctx, "logo", w, h, &rgba);
+        self.thumbs.clear();
+        self.sheet = None;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+            self.cfg.brand.product_name.clone(),
+        ));
     }
 
     fn claude_hint(&self) -> &'static str {
         match self.cfg.claude.connection {
-            Connection::Api => "Clé API Claude absente : Réglages → Connexion à Claude.",
+            Connection::Api => "Clé API Claude absente : Réglages → Connexion à l'IA.",
             Connection::ClaudeCode => {
-                "Commande « claude » introuvable : Réglages → Connexion à Claude."
+                "Commande « claude » introuvable : Réglages → Connexion à l'IA."
             }
+            Connection::Codex => "Commande « codex » introuvable : Réglages → Connexion à l'IA.",
         }
     }
 
@@ -630,12 +665,15 @@ impl App {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(38.0)));
             ui.vertical(|ui| {
                 ui.add_space(1.0);
-                ui.label(
-                    RichText::new("Tobin IA")
-                        .font(title_font(18.0))
-                        .color(Color32::WHITE),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&self.cfg.brand.company_name)
+                            .font(title_font(18.0))
+                            .color(Color32::WHITE),
+                    )
+                    .truncate(),
                 );
-                ui.label(caption("Vidéo Studio"));
+                ui.label(caption("Studio vidéo"));
             });
         });
         ui.add_space(30.0);
@@ -829,12 +867,7 @@ impl App {
                 voice,
             );
             ui.add_space(8.0);
-            let claude = if self.cfg.claude.connection == Connection::ClaudeCode {
-                "Claude Code"
-            } else {
-                "Claude API"
-            };
-            dot(ui, self.claude_ready(), claude);
+            dot(ui, self.claude_ready(), self.ai_name());
             ui.add_space(8.0);
             dot(ui, self.ffmpeg_ok, "FFmpeg");
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -990,11 +1023,12 @@ impl App {
                     });
                     section(ui, "Génération", |ui| {
                         egui::Grid::new("gen_info").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                            let via = match self.cfg.claude.connection {
-                                Connection::Api => "clé API",
-                                Connection::ClaudeCode => "Claude Code",
+                            let model = match self.cfg.claude.connection {
+                                Connection::Codex if self.cfg.claude.codex_model.is_empty() => "modèle par défaut de Codex".to_owned(),
+                                Connection::Codex => self.cfg.claude.codex_model.clone(),
+                                _ => self.cfg.claude.model.clone(),
                             };
-                            kv(ui, "Scénario", format!("Claude Opus ({via})"));
+                            kv(ui, "Scénario", format!("{} ({model})", self.ai_name()));
                             kv(ui, "Voix", if self.voice_test { "Voix de test hors ligne".to_owned() } else { "ElevenLabs".to_owned() });
                         });
                         ui.add_space(6.0);
@@ -1014,6 +1048,7 @@ impl App {
                         let cost = match self.cfg.claude.connection {
                             Connection::Api => "Appel facturé sur la clé API (1 requête, 2 corrections au plus).",
                             Connection::ClaudeCode => "Utilise la connexion de Claude Code (abonnement ou compte configuré).",
+                            Connection::Codex => "Utilise la connexion de Codex (abonnement ChatGPT ou compte configuré).",
                         };
                         ui.label(caption(cost));
                     });
@@ -1096,7 +1131,8 @@ impl App {
             return None;
         }
         *budget -= 1;
-        let comp = Composition::estimate(sb.clone(), self.export_format);
+        let mut comp = Composition::estimate(sb.clone(), self.export_format);
+        comp.marks = self.marks.clone();
         let (w, h) = if self.export_format == Format::Vertical {
             (216, 384)
         } else {
@@ -1114,7 +1150,8 @@ impl App {
             return;
         };
         let mut changed = false;
-        let comp = Composition::estimate(sb.clone(), self.export_format);
+        let mut comp = Composition::estimate(sb.clone(), self.export_format);
+        comp.marks = self.marks.clone();
         ui.label(RichText::new("STORYBOARD").size(11.5).color(MUTED));
         changed |= ui
             .add(
@@ -1808,6 +1845,16 @@ impl App {
     }
 
     fn settings_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let dropped_svg = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")))
+        });
+        if let Some(p) = dropped_svg {
+            self.cfg.brand.logo_svg = p.display().to_string();
+        }
         ui.horizontal(|ui| {
             ui.vertical(|ui| page_header(ui, "Réglages", "Les clés restent dans le trousseau du système ; elles ne sont jamais affichées ni écrites dans un fichier."));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -1817,41 +1864,99 @@ impl App {
                         Err(e) => self.error = Some(e.to_string()),
                     }
                     self.refresh_status();
+                    self.apply_brand(ctx);
                 }
             });
         });
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.set_max_width(880.0);
-            section(ui, "Connexion à Claude", |ui| {
+            section(ui, "Marque et entreprise", |ui| {
+                ui.label(caption("Tout ce qui identifie l'entreprise : nom, logo, texte sur la tenue du personnage, faits autorisés pour l'IA et prompt système. Laisser un texte vide reprend la version d'origine."));
+                egui::Grid::new("brand_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                    ui.label("Nom de l'entreprise");
+                    ui.add(input(&mut self.cfg.brand.company_name).desired_width(360.0));
+                    ui.end_row();
+                    ui.label("Nom du logiciel");
+                    ui.add(input(&mut self.cfg.brand.product_name).desired_width(360.0));
+                    ui.end_row();
+                    ui.label("Texte sur la tenue");
+                    ui.add(input(&mut self.cfg.brand.uniform_text).char_limit(24).desired_width(360.0));
+                    ui.end_row();
+                    ui.label("Logo (fichier SVG)");
+                    ui.horizontal(|ui| {
+                        ui.add(input(&mut self.cfg.brand.logo_svg).hint_text("vide = logo d'origine").desired_width(300.0));
+                        ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(34.0)));
+                    });
+                    ui.end_row();
+                });
+                ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Le logo et le texte s'appliquent à l'enregistrement."));
+                let defaults = [
+                    ("Faits autorisés pour l'IA", "facts", studio_core::BRAND_FACTS),
+                    ("Prompt système (envoyé à chaque appel)", "system", studio_core::claude::SYSTEM_PROMPT),
+                ];
+                for (label, which, default) in defaults {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(label).strong());
+                    let field = if which == "facts" { &mut self.cfg.brand.facts } else { &mut self.cfg.brand.system_prompt };
+                    ui.horizontal(|ui| {
+                        if field.is_empty() {
+                            ui.label(caption("Version d'origine utilisée."));
+                            if ui.small_button("Personnaliser").clicked() {
+                                *field = default.to_owned();
+                            }
+                        } else if ui.small_button("Rétablir la version d'origine").clicked() {
+                            field.clear();
+                        }
+                    });
+                    if !field.is_empty() {
+                        ui.add(egui::TextEdit::multiline(field).desired_rows(8).desired_width(f32::INFINITY).margin(egui::Margin::same(10)));
+                    }
+                }
+            });
+            section(ui, "Connexion à l'IA", |ui| {
                 let before = self.cfg.claude.connection;
-                ui.radio_value(&mut self.cfg.claude.connection, Connection::Api, "Clé API Anthropic (facturée à l'usage)");
-                ui.radio_value(&mut self.cfg.claude.connection, Connection::ClaudeCode, "Claude Code (utilise la connexion de la commande « claude », par exemple un abonnement Claude)");
+                ui.radio_value(&mut self.cfg.claude.connection, Connection::Api, "Clé API Anthropic (Claude, facturée à l'usage)");
+                ui.radio_value(&mut self.cfg.claude.connection, Connection::ClaudeCode, "Claude Code : commande « claude » et sa connexion (par exemple un abonnement Claude)");
+                ui.radio_value(&mut self.cfg.claude.connection, Connection::Codex, "Codex : commande « codex » et sa connexion (par exemple un abonnement ChatGPT)");
                 if self.cfg.claude.connection != before {
                     self.refresh_status();
                 }
                 ui.add_space(6.0);
-                match self.cfg.claude.connection {
-                    Connection::Api => self.key_row(ui, 0, KeyKind::Anthropic),
-                    Connection::ClaudeCode => {
-                        ui.horizontal(|ui| {
-                            ui.label("Chemin de « claude »");
-                            ui.add(input(&mut self.cfg.claude.cli_path).hint_text("vide = détection automatique").desired_width(320.0));
-                            if ui.button("Détecter").clicked() {
-                                self.refresh_status();
-                            }
-                        });
-                        match &self.cli {
-                            Some(Ok(p)) => ui.label(RichText::new(format!("✓ Claude Code trouvé : {}", p.display())).color(OK)),
-                            Some(Err(e)) => ui.label(RichText::new(e).color(ERR)),
-                            None => ui.label(""),
-                        };
-                        ui.label(caption("Installez Claude Code, puis lancez « claude » une fois dans un terminal pour vous connecter. L'app l'appelle sans outils, avec le prompt système du studio et le modèle ci-dessous."));
+                let (cmd, path) = match self.cfg.claude.connection {
+                    Connection::Api => {
+                        self.key_row(ui, 0, KeyKind::Anthropic);
+                        ("", None)
                     }
+                    Connection::ClaudeCode => ("claude", Some(&mut self.cfg.claude.cli_path)),
+                    Connection::Codex => ("codex", Some(&mut self.cfg.claude.codex_path)),
+                };
+                if let Some(path) = path {
+                    let mut detect = false;
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Chemin de « {cmd} »"));
+                        ui.add(input(path).hint_text("vide = détection automatique").desired_width(320.0));
+                        detect = ui.button("Détecter").clicked();
+                    });
+                    if detect {
+                        self.refresh_status();
+                    }
+                    match &self.cli {
+                        Some(Ok(p)) => ui.label(RichText::new(format!("✓ Commande trouvée : {}", p.display())).color(OK)),
+                        Some(Err(e)) => ui.label(RichText::new(e).color(ERR)),
+                        None => ui.label(""),
+                    };
+                    let login = if cmd == "codex" { "codex login" } else { "claude" };
+                    ui.label(caption(format!("Installez l'outil, puis lancez « {login} » une fois dans un terminal pour vous connecter. L'application lui transmet le prompt système, les faits de l'entreprise et le sujet, puis valide le JSON comme avec l'API.")));
                 }
                 ui.add_space(6.0);
                 egui::Grid::new("claude_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    ui.label("Modèle Opus");
-                    ui.add(input(&mut self.cfg.claude.model));
+                    if self.cfg.claude.connection == Connection::Codex {
+                        ui.label("Modèle Codex");
+                        ui.add(input(&mut self.cfg.claude.codex_model).hint_text("vide = modèle par défaut de Codex"));
+                    } else {
+                        ui.label("Modèle Claude");
+                        ui.add(input(&mut self.cfg.claude.model));
+                    }
                     ui.end_row();
                     if self.cfg.claude.connection == Connection::Api {
                         ui.label("Effort");
@@ -1863,9 +1968,6 @@ impl App {
                         ui.end_row();
                     }
                 });
-                if !self.cfg.claude.model.contains("opus") {
-                    ui.label(RichText::new("⚠ Ce studio est prévu pour Claude Opus uniquement.").color(WARN));
-                }
                 ui.label(caption("Aucun repli automatique vers un autre modèle : en cas de refus ou d'erreur, l'application l'affiche."));
             });
             section(ui, "Voix ElevenLabs", |ui| {
@@ -1936,7 +2038,7 @@ impl App {
             });
             section(ui, "Personnage", |ui| {
                 if self.sheet.is_none() {
-                    if let Ok(rgba) = raster::render(&studio_render::rig::sheet_svg(), 770, 600) {
+                    if let Ok(rgba) = raster::render(&studio_render::rig::sheet_svg(&self.marks), 770, 600) {
                         self.sheet = Some(texture(ctx, "sheet", 770, 600, &rgba));
                     }
                 }

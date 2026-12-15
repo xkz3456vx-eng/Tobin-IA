@@ -25,6 +25,7 @@ fn demo_video_in_both_formats() {
             crf: 23,
             loudnorm: true,
             pronunciations: Default::default(),
+            marks: Default::default(),
         };
         let mut frames = 0;
         let out = produce(
@@ -82,6 +83,7 @@ fn cancelling_leaves_no_partial_file() {
         crf: 23,
         loudnorm: false,
         pronunciations: Default::default(),
+        marks: Default::default(),
     };
     let cancel = AtomicBool::new(false);
     let r = produce(

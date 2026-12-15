@@ -199,8 +199,36 @@ fn mouth(e: Expression, speaking: Option<Mouth>) -> String {
     format!(r#"<g id="{id}">{body}</g>"#)
 }
 
+/// Company marks: the logo (as a `data:` URL, any SVG) and the text printed on the uniform.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Marks {
+    pub uniform_text: String,
+    pub logo_href: String,
+}
+
+impl Marks {
+    pub fn new(uniform_text: &str, logo_svg: &str) -> Self {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(logo_svg);
+        Self {
+            uniform_text: uniform_text.to_owned(),
+            logo_href: format!("data:image/svg+xml;base64,{b64}"),
+        }
+    }
+
+    pub fn from_brand(brand: &studio_core::config::Brand) -> studio_core::Result<Self> {
+        Ok(Self::new(&brand.uniform_text, &brand.logo()?))
+    }
+}
+
+impl Default for Marks {
+    fn default() -> Self {
+        Self::new("Tobin IA", studio_core::DEFAULT_LOGO_SVG)
+    }
+}
+
 /// SVG of the character in rig coordinates.
-pub fn character_svg(st: &CharState) -> String {
+pub fn character_svg(st: &CharState, marks: &Marks) -> String {
     let a = st.angles;
     let lift = st.lift;
     let marks_flip = if st.flip {
@@ -239,7 +267,11 @@ pub fn character_svg(st: &CharState) -> String {
         )
     ));
     s.push_str(&format!(
-        r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{BLUE}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="#2A6DFF" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{DARK_BLUE}"/><rect x="184" y="232" width="32" height="232" fill="{DARK_BLUE}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><circle cx="140" cy="300" r="14" fill="#fff" opacity="0.95"/><path d="M132 292h16v5h-5.5v16l-6-4v-12h-4.5z" fill="{BLUE}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="34" fill="#FFFFFF">Tobin IA</text></g></g>"##
+        r##"<g id="torso"><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-14 210 h-248 l-14 -210 q-2 -20 12 -24z" fill="{BLUE}"/><path d="M74 246 q126 -46 252 0 q14 4 12 24 l-2 30 q-136 -34 -272 0 l-2 -30 q-2 -20 12 -24z" fill="#2A6DFF" opacity="0.55"/><rect x="78" y="440" width="244" height="24" fill="{DARK_BLUE}"/><rect x="184" y="232" width="32" height="232" fill="{DARK_BLUE}" opacity="0.35"/><g id="uniform_marks"{marks_flip}><image x="124" y="284" width="32" height="32" href="{}"/><text id="uniform_text" x="200" y="370" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="{:.1}" fill="#FFFFFF">{}</text></g></g>"##,
+        marks.logo_href,
+        // Long company names shrink so they stay on the chest (≈ 220 px wide).
+        (220.0 / (marks.uniform_text.chars().count().max(1) as f64 * 0.6)).min(34.0),
+        crate::scene::esc(&marks.uniform_text)
     ));
     s.push_str(&format!(r#"<g id="neck"><rect x="164" y="204" width="72" height="46" rx="16" fill="{SKIN_SHADE}"/></g>"#));
     s.push_str(&format!(
@@ -286,7 +318,7 @@ pub fn blinking(t: f64) -> bool {
 }
 
 /// Contact sheet: every pose (neutral face), then every expression (idle), with labels.
-pub fn sheet_svg() -> String {
+pub fn sheet_svg(marks: &Marks) -> String {
     use studio_core::model::Expression as E;
     let cells: Vec<(Pose, E, &str)> = Pose::ALL
         .iter()
@@ -315,7 +347,7 @@ pub fn sheet_svg() -> String {
         };
         s.push_str(&format!(
             r##"<g transform="translate({:.1},{:.1}) scale(0.5)">{}</g><text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Inter" font-size="20" fill="#1A1A2E">{label}</text>"##,
-            x + 10.0, y + 20.0, character_svg(&st), x + cw / 2.0, y + ch - 14.0
+            x + 10.0, y + 20.0, character_svg(&st, marks), x + cw / 2.0, y + ch - 14.0
         ));
     }
     s.push_str("</svg>");
@@ -344,7 +376,7 @@ mod tests {
     fn every_pose_keeps_the_identity_of_the_character() {
         for &pose in Pose::ALL {
             for &e in Expression::ALL {
-                let svg = character_svg(&state(pose, e));
+                let svg = character_svg(&state(pose, e), &Marks::default());
                 let iris = if e == Expression::Laughing {
                     None
                 } else {
@@ -364,7 +396,7 @@ mod tests {
 
     #[test]
     fn rig_shapes_come_from_the_reference_file() {
-        let svg = character_svg(&state(Pose::Idle, Expression::Neutral));
+        let svg = character_svg(&state(Pose::Idle, Expression::Neutral), &Marks::default());
         for piece in [
             "M116 152 q4 84 84 90",
             "M74 246 q126 -46 252 0",
@@ -399,5 +431,25 @@ mod tests {
         let frames: Vec<bool> = (0..600).map(|i| blinking(i as f64 / 30.0)).collect();
         let blinks = frames.windows(2).filter(|w| !w[0] && w[1]).count();
         assert!((3..=7).contains(&blinks), "{blinks}");
+    }
+
+    #[test]
+    fn company_marks_replace_the_default_ones() {
+        let marks = Marks::new(
+            "Exemple & Fils Rénovation",
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'/>",
+        );
+        let svg = character_svg(&state(Pose::Idle, Expression::Neutral), &marks);
+        assert!(
+            svg.contains(">Exemple &amp; Fils Rénovation</text>") && !svg.contains(">Tobin IA<")
+        );
+        assert!(
+            svg.contains(&marks.logo_href)
+                && marks.logo_href.starts_with("data:image/svg+xml;base64,")
+        );
+        assert!(
+            svg.contains(r#"font-size="14.7""#),
+            "long names shrink to fit the chest"
+        );
     }
 }

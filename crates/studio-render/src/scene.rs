@@ -1,14 +1,12 @@
 //! Scene compiler: storyboard + timing → one SVG per frame. Layers, back to front:
 //! background, Tobin IA logo watermark, props, character, on-screen text; then subtitles and the
 //! corner badge over the whole frame. Claude only describes scenes: every shape is drawn here.
-use crate::rig::{self, CharState};
+use crate::rig::{self, CharState, Marks};
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write;
 use studio_core::model::*;
 use studio_core::text::{captions, viseme, words, Alignment, Caption};
 use studio_core::timeline::{self, SceneTiming};
-
-pub const LOGO_SVG: &str = include_str!("../../../assets/brand/logo-tobin-ia.svg");
 
 pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -17,16 +15,18 @@ pub fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The official logo, unchanged, with its gradient ids prefixed so it can appear several times.
-pub fn logo(prefix: &str, x: f64, y: f64, width: f64, opacity: f64) -> String {
-    let start = LOGO_SVG.find('>').unwrap() + 1;
-    let end = LOGO_SVG.rfind("</svg>").unwrap();
-    let inner = LOGO_SVG[start..end]
-        .replace("id=\"", &format!("id=\"{prefix}"))
-        .replace("url(#", &format!("url(#{prefix}"));
+/// The company logo (any SVG, as a `data:` URL) fitted in a square box, aspect ratio kept.
+pub fn logo(href: &str, x: f64, y: f64, width: f64, opacity: f64) -> String {
     format!(
-        r#"<g transform="translate({x:.1},{y:.1}) scale({:.4})" opacity="{opacity}">{inner}</g>"#,
-        width / 400.0
+        r#"<image x="{x:.1}" y="{y:.1}" width="{width:.1}" height="{width:.1}" opacity="{opacity}" href="{href}"/>"#
+    )
+}
+
+/// Stand-alone square SVG document showing the logo (window icon, packaging icon).
+pub fn logo_document(href: &str, size: u32) -> String {
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">{}</svg>"#,
+        logo(href, 0.0, 0.0, size as f64, 1.0)
     )
 }
 
@@ -544,6 +544,8 @@ pub struct Composition {
     pub subtitles: bool,
     /// Always true in production; the logo-detection test turns it off for comparison.
     pub watermark: bool,
+    /// Company logo and uniform text.
+    pub marks: Marks,
 }
 
 impl Composition {
@@ -575,6 +577,7 @@ impl Composition {
             captions,
             subtitles,
             watermark: true,
+            marks: Marks::default(),
         }
     }
 
@@ -632,7 +635,7 @@ impl Composition {
         let float = (TAU * t / 6.0).sin() * 6.0 * w.min(h) / 1080.0;
         if self.watermark {
             out.push_str(&logo(
-                &format!("{p}wm-"),
+                &self.marks.logo_href,
                 (w - lw) / 2.0,
                 cy - lw / 2.0 + float,
                 lw,
@@ -710,7 +713,7 @@ impl Composition {
             let sx = if c.flip { -k } else { k };
             let body = format!(
                 r#"<g transform="translate({fx_:.1},{fy:.1}) scale({sx:.4},{k:.4}) translate(-200,-690)">{}</g>"#,
-                rig::character_svg(&st)
+                rig::character_svg(&st, &self.marks)
             );
             out.push_str(&apply(
                 body,
@@ -808,7 +811,7 @@ impl Composition {
         let margin = 0.04 * w.min(h);
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" fill="#030716"/>{body}{}</svg>"##,
-            logo("badge-", margin, margin, badge_w, 1.0)
+            logo(&self.marks.logo_href, margin, margin, badge_w, 1.0)
         )
     }
 

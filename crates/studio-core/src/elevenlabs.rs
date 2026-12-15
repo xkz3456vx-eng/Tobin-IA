@@ -38,9 +38,7 @@ pub fn voice_settings(style: VoiceStyle) -> Value {
 
 impl ElevenLabs {
     pub fn new(cfg: &ElevenCfg, key: SecretString) -> Result<Self> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(cfg.timeout_s))
-            .build();
+        let agent = crate::claude::http_agent(&cfg.base_url, cfg.timeout_s);
         Ok(Self {
             cfg: cfg.clone(),
             key,
