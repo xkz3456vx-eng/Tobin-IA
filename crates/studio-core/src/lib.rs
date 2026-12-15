@@ -16,6 +16,8 @@ pub use error::{Result, StudioError};
 
 /// Default brand facts handed to the AI as data (replaceable in Réglages → Marque).
 pub const BRAND_FACTS: &str = include_str!("../../../tobin_facts.md");
+/// Prompt to paste into ChatGPT or Gemini: it interviews the user, then returns a character sheet (JSON).
+pub const CHARACTER_PROMPT: &str = include_str!("../../../prompts/personnage.md");
 /// Default company logo (replaceable in Réglages → Marque).
 pub const DEFAULT_LOGO_SVG: &str = include_str!("../../../assets/brand/logo-tobin-ia.svg");
 

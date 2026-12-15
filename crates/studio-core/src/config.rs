@@ -143,6 +143,8 @@ pub struct Brand {
     pub uniform_trim: String,
     pub uniform_pants: String,
     pub uniform_shoes: String,
+    /// The character's look (face, hair, beard, glasses); Tobin IA's character by default.
+    pub character: CharacterLook,
 }
 
 impl Default for Brand {
@@ -160,6 +162,7 @@ impl Default for Brand {
             uniform_trim: "#001E9E".into(),
             uniform_pants: "#0B1F5C".into(),
             uniform_shoes: "#12151F".into(),
+            character: CharacterLook::default(),
         }
     }
 }
@@ -196,6 +199,124 @@ impl Brand {
             )));
         }
         Ok(text)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HairStyle {
+    #[default]
+    None,
+    Short,
+    Long,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeardStyle {
+    None,
+    Moustache,
+    #[default]
+    Short,
+}
+
+/// Face and hair of the character (colours #RRGGBB).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CharacterLook {
+    pub skin: String,
+    pub hair_style: HairStyle,
+    pub hair_color: String,
+    pub beard: BeardStyle,
+    pub beard_color: String,
+    pub brows_color: String,
+    pub eye_color: String,
+    pub glasses: bool,
+}
+
+impl Default for CharacterLook {
+    fn default() -> Self {
+        Self {
+            skin: "#F1C9A5".into(),
+            hair_style: HairStyle::None,
+            hair_color: "#5A3A22".into(),
+            beard: BeardStyle::Short,
+            beard_color: "#7F5D3D".into(),
+            brows_color: "#5A3A22".into(),
+            eye_color: "#B98B4E".into(),
+            glasses: false,
+        }
+    }
+}
+
+/// Character sheet returned by ChatGPT or Gemini (see `prompts/personnage.md`).
+/// Untrusted pasted text: unknown fields, bad colours and long texts are refused.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CharacterSheet {
+    pub skin: String,
+    pub hair_style: HairStyle,
+    pub hair_color: String,
+    pub beard: BeardStyle,
+    pub beard_color: String,
+    pub brows_color: String,
+    pub eye_color: String,
+    pub glasses: bool,
+    pub jacket: String,
+    pub trim: String,
+    pub pants: String,
+    pub shoes: String,
+    pub uniform_text: String,
+}
+
+impl CharacterSheet {
+    pub fn parse(text: &str) -> std::result::Result<Self, String> {
+        let value = crate::validate::extract_json(text).map_err(|e| e.join(" ; "))?;
+        let sheet: Self =
+            serde_json::from_value(value).map_err(|e| format!("fiche invalide : {e}"))?;
+        for (name, c) in [
+            ("skin", &sheet.skin),
+            ("hair_color", &sheet.hair_color),
+            ("beard_color", &sheet.beard_color),
+            ("brows_color", &sheet.brows_color),
+            ("eye_color", &sheet.eye_color),
+            ("jacket", &sheet.jacket),
+            ("trim", &sheet.trim),
+            ("pants", &sheet.pants),
+            ("shoes", &sheet.shoes),
+        ] {
+            if rgb(c).is_none() {
+                return Err(format!(
+                    "« {name} » : couleur « {c} » invalide (format attendu #RRGGBB)."
+                ));
+            }
+        }
+        let n = sheet.uniform_text.trim().chars().count();
+        if n == 0 || n > 24 {
+            return Err("« uniform_text » doit faire de 1 à 24 caractères.".into());
+        }
+        Ok(sheet)
+    }
+
+    /// Puts the sheet into the brand settings (look, outfit, text on the outfit).
+    pub fn apply(self, brand: &mut Brand) {
+        brand.character = CharacterLook {
+            skin: self.skin,
+            hair_style: self.hair_style,
+            hair_color: self.hair_color,
+            beard: self.beard,
+            beard_color: self.beard_color,
+            brows_color: self.brows_color,
+            eye_color: self.eye_color,
+            glasses: self.glasses,
+        };
+        (
+            brand.uniform_jacket,
+            brand.uniform_trim,
+            brand.uniform_pants,
+            brand.uniform_shoes,
+        ) = (self.jacket, self.trim, self.pants, self.shoes);
+        brand.uniform_text = self.uniform_text.trim().to_owned();
     }
 }
 
@@ -262,6 +383,27 @@ mod tests {
         for bad in ["0040FF", "#0040F", "#0040FG", "#000\"/><script>", ""] {
             assert_eq!(super::rgb(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn character_sheet_from_chatgpt_is_validated_then_applied() {
+        let answer = "Voici la fiche :\n```json\n{\"skin\": \"#8D5524\", \"hair_style\": \"long\", \"hair_color\": \"#1B1B1B\", \"beard\": \"none\", \"beard_color\": \"#1B1B1B\", \"brows_color\": \"#1B1B1B\", \"eye_color\": \"#3B2F2F\", \"glasses\": true, \"jacket\": \"#2E7D32\", \"trim\": \"#1B5E20\", \"pants\": \"#263238\", \"shoes\": \"#3E2723\", \"uniform_text\": \"Vert & Co\"}\n```";
+        let sheet = super::CharacterSheet::parse(answer).unwrap();
+        let mut brand = super::Brand::default();
+        sheet.apply(&mut brand);
+        assert_eq!(brand.character.hair_style, super::HairStyle::Long);
+        assert!(
+            brand.character.glasses
+                && brand.uniform_jacket == "#2E7D32"
+                && brand.uniform_text == "Vert & Co"
+        );
+        let tampered = answer.replace("\"#8D5524\"", "\"#8D5524\\\"/><script>\"");
+        assert!(super::CharacterSheet::parse(&tampered).is_err());
+        assert!(super::CharacterSheet::parse(&answer.replace("\"long\"", "\"mohawk\"")).is_err());
+        assert!(super::CharacterSheet::parse(
+            &answer.replace("\"glasses\"", "\"hat\": true, \"glasses\"")
+        )
+        .is_err());
     }
 
     #[test]

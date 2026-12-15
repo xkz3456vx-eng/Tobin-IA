@@ -1,14 +1,11 @@
 //! The Tobin IA character, built from `assets/character/rig_base.svg` (same shapes, colours and ids),
 //! cut into articulated pieces. Coordinates are the rig's: viewBox 0 0 400 700, feet at (200, 690).
 use std::f64::consts::TAU;
+use studio_core::config::{BeardStyle, CharacterLook, HairStyle};
 use studio_core::model::{Expression, Pose};
 use studio_core::text::Mouth;
 
 pub const RIG_REFERENCE: &str = include_str!("../../../assets/character/rig_base.svg");
-pub const SKIN: &str = "#F1C9A5";
-const SKIN_SHADE: &str = "#E6B88F";
-const BROW: &str = "#5A3A22";
-const IRIS: &str = "#B98B4E";
 const PUPIL: &str = "#2B1B10";
 const MOUTH: &str = "#3A2214";
 
@@ -108,9 +105,9 @@ pub fn pose_state(
     (ang, body_dy, lift, legs)
 }
 
-fn arm(pivot: (f64, f64), (a1, a2): (f64, f64), sleeve: &str, cuff: &str) -> String {
+fn arm(pivot: (f64, f64), (a1, a2): (f64, f64), sleeve: &str, cuff: &str, skin: &str) -> String {
     format!(
-        r#"<g transform="translate({:.2},{:.2}) rotate({a1:.2})"><rect x="-27" y="-24" width="54" height="116" rx="27" fill="{sleeve}"/><g transform="translate(0,{UPPER_ARM}) rotate({a2:.2})"><rect x="-23" y="-16" width="46" height="96" rx="23" fill="{sleeve}"/><rect x="-24" y="58" width="48" height="16" rx="6" fill="{cuff}"/><circle cx="0" cy="92" r="20" fill="{SKIN}"/></g></g>"#,
+        r#"<g transform="translate({:.2},{:.2}) rotate({a1:.2})"><rect x="-27" y="-24" width="54" height="116" rx="27" fill="{sleeve}"/><g transform="translate(0,{UPPER_ARM}) rotate({a2:.2})"><rect x="-23" y="-16" width="46" height="96" rx="23" fill="{sleeve}"/><rect x="-24" y="58" width="48" height="16" rx="6" fill="{cuff}"/><circle cx="0" cy="92" r="20" fill="{skin}"/></g></g>"#,
         pivot.0, pivot.1
     )
 }
@@ -122,7 +119,7 @@ fn leg(x: f64, hip: f64, swing: f64, shoe: &str, m: &Marks) -> String {
     )
 }
 
-fn brows(e: Expression) -> String {
+fn brows(e: Expression, color: &str) -> String {
     let (ldy, lrot, rdy, rrot) = match e {
         Expression::Neutral => (0.0, 0.0, 0.0, 0.0),
         Expression::Happy => (-5.0, 0.0, -5.0, 0.0),
@@ -134,11 +131,11 @@ fn brows(e: Expression) -> String {
         Expression::Wink => (-4.0, 0.0, -2.0, 0.0),
     };
     format!(
-        r#"<g id="brows"><path transform="translate(0,{ldy}) rotate({lrot},162,96)" d="M140 100 q22 -14 44 -2" stroke="{BROW}" stroke-width="7" stroke-linecap="round" fill="none"/><path transform="translate(0,{rdy}) rotate({rrot},238,96)" d="M216 98 q22 -12 44 2" stroke="{BROW}" stroke-width="7" stroke-linecap="round" fill="none"/></g>"#
+        r#"<g id="brows"><path transform="translate(0,{ldy}) rotate({lrot},162,96)" d="M140 100 q22 -14 44 -2" stroke="{color}" stroke-width="7" stroke-linecap="round" fill="none"/><path transform="translate(0,{rdy}) rotate({rrot},238,96)" d="M216 98 q22 -12 44 2" stroke="{color}" stroke-width="7" stroke-linecap="round" fill="none"/></g>"#
     )
 }
 
-fn eye(cx: f64, e: Expression, closed: bool, blink: bool) -> String {
+fn eye(cx: f64, e: Expression, closed: bool, blink: bool, iris: &str) -> String {
     if blink || closed {
         let d = if closed && !blink {
             format!("M{} 130 q19 -14 38 0", cx - 19.0)
@@ -160,7 +157,7 @@ fn eye(cx: f64, e: Expression, closed: bool, blink: bool) -> String {
     };
     let (px, py) = (cx + dx, 126.0 + dy);
     format!(
-        r##"<ellipse cx="{cx}" cy="126" rx="{rx}" ry="{ry}" fill="#fff"/><circle cx="{px}" cy="{py}" r="{r}" fill="{IRIS}"/><circle cx="{px}" cy="{py}" r="4" fill="{PUPIL}"/><circle cx="{}" cy="{}" r="2.2" fill="#fff"/>"##,
+        r##"<ellipse cx="{cx}" cy="126" rx="{rx}" ry="{ry}" fill="#fff"/><circle cx="{px}" cy="{py}" r="{r}" fill="{iris}"/><circle cx="{px}" cy="{py}" r="4" fill="{PUPIL}"/><circle cx="{}" cy="{}" r="2.2" fill="#fff"/>"##,
         px + 3.0,
         py - 4.0
     )
@@ -233,6 +230,7 @@ pub struct Marks {
     pub trim: String,
     pub pants: String,
     pub shoes: String,
+    pub look: CharacterLook,
 }
 
 impl Marks {
@@ -249,6 +247,7 @@ impl Marks {
             trim: d.uniform_trim,
             pants: d.uniform_pants,
             shoes: d.uniform_shoes,
+            look: d.character,
         }
     }
 
@@ -267,6 +266,17 @@ impl Marks {
             trim: colour("bandes de la tenue", &brand.uniform_trim)?,
             pants: colour("pantalon", &brand.uniform_pants)?,
             shoes: colour("chaussures", &brand.uniform_shoes)?,
+            look: {
+                let l = &brand.character;
+                CharacterLook {
+                    skin: colour("peau", &l.skin)?,
+                    hair_color: colour("cheveux", &l.hair_color)?,
+                    beard_color: colour("barbe", &l.beard_color)?,
+                    brows_color: colour("sourcils", &l.brows_color)?,
+                    eye_color: colour("yeux", &l.eye_color)?,
+                    ..l.clone()
+                }
+            },
             ..Self::new(&brand.uniform_text, &brand.logo()?)
         })
     }
@@ -278,12 +288,53 @@ impl Default for Marks {
     }
 }
 
+/// Beard (Tobin IA's short beard by default), moustache only, or none.
+fn beard(look: &CharacterLook) -> String {
+    let c = &look.beard_color;
+    let moustache = shade(c, "#7F5D3D", "#5A3A22", BLACK, 0.3);
+    match look.beard {
+        BeardStyle::None => String::new(),
+        BeardStyle::Moustache => format!(
+            r##"<g id="beard"><path d="M160 190 q40 -22 80 0 q-40 -8 -80 0z" fill="{c}"/></g>"##
+        ),
+        BeardStyle::Short => format!(
+            r##"<g id="beard"><path d="M116 152 q4 84 84 90 q80 -6 84 -90 q-14 30 -42 34 q-38 -10 -84 0 q-28 -4 -42 -34z" fill="{c}" opacity="1"/><path d="M160 190 q40 -22 80 0 q-40 -8 -80 0z" fill="{moustache}"/></g>"##
+        ),
+    }
+}
+
+/// Long hair falls behind the head and shoulders.
+fn hair_back(look: &CharacterLook) -> String {
+    match look.hair_style {
+        HairStyle::Long => format!(
+            r##"<path id="hair_back" d="M104 120 q-14 110 6 166 h180 q20 -56 6 -166z" fill="{}"/>"##,
+            look.hair_color
+        ),
+        _ => String::new(),
+    }
+}
+
+/// Hair on top of the skull (short or long).
+fn hair_front(look: &CharacterLook) -> String {
+    match look.hair_style {
+        HairStyle::None => String::new(),
+        _ => format!(
+            r##"<path id="hair" d="M104 132 q-8 -102 96 -102 q104 0 96 102 q-10 -44 -34 -60 q-62 -24 -124 0 q-24 16 -34 60z" fill="{}"/>"##,
+            look.hair_color
+        ),
+    }
+}
+
 /// SVG of the character in rig coordinates.
 pub fn character_svg(st: &CharState, marks: &Marks) -> String {
     let jacket = &marks.jacket;
     let trim = &marks.trim;
     let highlight = shade(jacket, "#0040FF", "#2A6DFF", WHITE, 0.17);
     let cuff = shade(trim, "#001E9E", "#00157A", BLACK, 0.3);
+    let look = &marks.look;
+    let skin = &look.skin;
+    let skin_shade = shade(skin, "#F1C9A5", "#E6B88F", BLACK, 0.06);
+    let nose = shade(skin, "#F1C9A5", "#C99872", BLACK, 0.18);
     let a = st.angles;
     let lift = st.lift;
     let marks_flip = if st.flip {
@@ -320,7 +371,8 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
             (BACK_SHOULDER.0, BACK_SHOULDER.1 - lift),
             a.back,
             trim,
-            &cuff
+            &cuff,
+            skin
         )
     ));
     s.push_str(&format!(
@@ -330,21 +382,34 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
         (220.0 / (marks.uniform_text.chars().count().max(1) as f64 * 0.6)).min(34.0),
         crate::scene::esc(&marks.uniform_text)
     ));
-    s.push_str(&format!(r#"<g id="neck"><rect x="164" y="204" width="72" height="46" rx="16" fill="{SKIN_SHADE}"/></g>"#));
+    s.push_str(&format!(r#"<g id="neck"><rect x="164" y="204" width="72" height="46" rx="16" fill="{skin_shade}"/></g>"#));
     s.push_str(&format!(
         r#"<g id="head" transform="rotate({:.2},200,215)">"#,
         a.head
     ));
     s.push_str(&format!(
-        r##"<g id="ears"><ellipse cx="108" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/><ellipse cx="292" cy="140" rx="15" ry="24" fill="{SKIN_SHADE}"/></g><ellipse cx="200" cy="132" rx="94" ry="98" fill="{SKIN}"/><ellipse cx="172" cy="68" rx="34" ry="14" fill="#fff" opacity="0.28"/><g id="beard"><path d="M116 152 q4 84 84 90 q80 -6 84 -90 q-14 30 -42 34 q-38 -10 -84 0 q-28 -4 -42 -34z" fill="#7F5D3D" opacity="1"/><path d="M160 190 q40 -22 80 0 q-40 -8 -80 0z" fill="{BROW}"/></g>"##
+        r##"{}<g id="ears"><ellipse cx="108" cy="140" rx="15" ry="24" fill="{skin_shade}"/><ellipse cx="292" cy="140" rx="15" ry="24" fill="{skin_shade}"/></g><ellipse cx="200" cy="132" rx="94" ry="98" fill="{skin}"/>{}{}"##,
+        hair_back(look),
+        if look.hair_style == HairStyle::None { r##"<ellipse cx="172" cy="68" rx="34" ry="14" fill="#fff" opacity="0.28"/>"## } else { "" },
+        beard(look),
     ));
-    s.push_str(&brows(e));
+    s.push_str(&hair_front(look));
+    s.push_str(&brows(e, &look.brows_color));
     let laughing = e == Expression::Laughing;
     s.push_str(r#"<g id="eyes">"#);
-    s.push_str(&eye(162.0, e, laughing, st.blink));
-    s.push_str(&eye(238.0, e, laughing || e == Expression::Wink, st.blink));
+    s.push_str(&eye(162.0, e, laughing, st.blink, &look.eye_color));
+    s.push_str(&eye(
+        238.0,
+        e,
+        laughing || e == Expression::Wink,
+        st.blink,
+        &look.eye_color,
+    ));
     s.push_str("</g>");
-    s.push_str(r##"<path id="nose" d="M200 128 q-10 22 0 30 q10 -4 12 -10" stroke="#C99872" stroke-width="4" fill="none" stroke-linecap="round"/>"##);
+    s.push_str(&format!(r##"<path id="nose" d="M200 128 q-10 22 0 30 q10 -4 12 -10" stroke="{nose}" stroke-width="4" fill="none" stroke-linecap="round"/>"##));
+    if look.glasses {
+        s.push_str(r##"<g id="glasses" fill="#FFFFFF" fill-opacity="0.12" stroke="#1A1A2E" stroke-width="5"><rect x="134" y="104" width="56" height="44" rx="14"/><rect x="210" y="104" width="56" height="44" rx="14"/><path d="M190 122 q10 -8 20 0" fill="none"/></g>"##);
+    }
     s.push_str(&mouth(e, st.mouth));
     s.push_str("</g>");
     s.push_str(&format!(
@@ -353,7 +418,8 @@ pub fn character_svg(st: &CharState, marks: &Marks) -> String {
             (FRONT_SHOULDER.0, FRONT_SHOULDER.1 - lift),
             a.front,
             jacket,
-            trim
+            trim,
+            skin
         )
     ));
     s.push_str("</g>");
@@ -540,6 +606,40 @@ mod tests {
         assert!(
             Marks::from_brand(&bad).is_err(),
             "colours are validated before reaching the SVG"
+        );
+    }
+
+    #[test]
+    fn a_custom_character_gets_its_hair_beard_glasses_and_colours() {
+        let look = CharacterLook {
+            skin: "#8D5524".into(),
+            hair_style: HairStyle::Long,
+            hair_color: "#1B1B1B".into(),
+            beard: BeardStyle::None,
+            glasses: true,
+            eye_color: "#3B2F2F".into(),
+            ..Default::default()
+        };
+        let marks = Marks {
+            look,
+            ..Marks::default()
+        };
+        let svg = character_svg(&state(Pose::Talk, Expression::Happy), &marks);
+        for c in [
+            "#8D5524",
+            "#1B1B1B",
+            "#3B2F2F",
+            "id=\"hair\"",
+            "id=\"hair_back\"",
+            "id=\"glasses\"",
+        ] {
+            assert!(svg.contains(c), "{c}");
+        }
+        assert!(!svg.contains("id=\"beard\"") && !svg.contains("#F1C9A5"));
+        let tobin = character_svg(&state(Pose::Talk, Expression::Happy), &Marks::default());
+        assert!(
+            !tobin.contains("id=\"hair") && !tobin.contains("glasses"),
+            "Tobin IA stays bald, without glasses"
         );
     }
 }

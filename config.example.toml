@@ -33,6 +33,18 @@ uniform_trim = "#001E9E"          # bandes et poignets
 uniform_pants = "#0B1F5C"         # pantalon
 uniform_shoes = "#12151F"         # chaussures
 
+[brand.character]
+# Apparence du personnage (Tobin IA par défaut). Le plus simple : Réglages → Personnage ou mascotte,
+# copier le prompt dans ChatGPT ou Gemini, puis coller la fiche JSON qu'il renvoie.
+skin = "#F1C9A5"
+hair_style = "none"               # none | short | long
+hair_color = "#5A3A22"
+beard = "short"                   # none | moustache | short
+beard_color = "#7F5D3D"
+brows_color = "#5A3A22"
+eye_color = "#B98B4E"
+glasses = false
+
 [elevenlabs]
 voice_id = ""                     # identifiant d'une voix EXISTANTE et autorisée (l'app ne crée ni ne clone de voix)
 model_id = "eleven_multilingual_v2"

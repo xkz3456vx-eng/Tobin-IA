@@ -95,6 +95,16 @@ tobin-studio planche --out out/personnage.png                              # tou
 
 Un texte vide reprend la version d'origine. Le prompt système d'origine nomme Tobin IA et OCC MIND : pour une autre entreprise, cliquez sur « Personnaliser » et adaptez-le. Le visage du personnage reste le même ; « Rétablir les couleurs Tobin IA » revient à la charte d'origine. Les couleurs sont refusées si elles ne sont pas au format `#RRGGBB`.
 
+### Créer son propre personnage ou sa mascotte
+
+**Réglages → Personnage ou mascotte** :
+
+1. « Copier le prompt pour ChatGPT ou Gemini », puis collez-le dans l'une de ces IA (le texte est aussi dans `prompts/personnage.md`).
+2. L'IA pose ses questions une par une : entreprise, personnalité, peau, coiffure, barbe, lunettes, couleurs de la tenue, texte sur la tenue. Elle résume la mascotte et vous demande de valider.
+3. Elle renvoie une fiche JSON : collez-la dans le champ prévu, puis « Appliquer la fiche ». L'aperçu montre toutes les poses et expressions ; « Enregistrer les réglages » la conserve.
+
+La fiche est vérifiée avant usage : options connues seulement (coiffure `none`/`short`/`long`, barbe `none`/`moustache`/`short`), couleurs `#RRGGBB`, texte de 24 caractères au plus. Le personnage reste un dessin animé par le logiciel (poses, expressions, synchronisation des lèvres) : aucune image n'est générée par l'application. « Rétablir le personnage Tobin IA » revient au personnage d'origine.
+
 ## Connexion à l'IA : clé API, Claude Code ou Codex
 
 Trois possibilités, au choix dans **Réglages → Connexion à l'IA** (ou `claude.connection` dans `config.toml`) :

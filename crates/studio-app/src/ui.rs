@@ -173,6 +173,8 @@ struct App {
     voices: Vec<(String, String)>,
     voice_test: bool,
     new_pron: (String, String),
+    /// Character sheet pasted from ChatGPT or Gemini.
+    character_sheet: String,
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
@@ -447,6 +449,7 @@ impl App {
             voices: Vec::new(),
             voice_test,
             new_pron: Default::default(),
+            character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
             keys: [KeySource::Missing; 2],
@@ -2107,7 +2110,44 @@ impl App {
                     }
                 });
             });
-            section(ui, "Personnage", |ui| {
+            section(ui, "Personnage ou mascotte", |ui| {
+                ui.label(caption("Créez votre propre personnage : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions sur l'entreprise et la mascotte, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
+                ui.horizontal(|ui| {
+                    if primary(ui, true, "Copier le prompt pour ChatGPT ou Gemini").clicked() {
+                        ctx.copy_text(studio_core::CHARACTER_PROMPT.to_owned());
+                        self.status = "Prompt copié : collez-le dans ChatGPT ou Gemini.".into();
+                    }
+                    if ui.button("Rétablir le personnage Tobin IA").clicked() {
+                        self.cfg.brand.character = Default::default();
+                        let d = studio_core::config::Brand::default();
+                        let b = &mut self.cfg.brand;
+                        (b.uniform_jacket, b.uniform_trim, b.uniform_pants, b.uniform_shoes) = (d.uniform_jacket, d.uniform_trim, d.uniform_pants, d.uniform_shoes);
+                        self.apply_brand(ctx);
+                    }
+                });
+                egui::CollapsingHeader::new("Voir le prompt").show(ui, |ui| {
+                    ui.label(RichText::new(studio_core::CHARACTER_PROMPT).monospace().color(TEXT2));
+                });
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.character_sheet)
+                        .desired_rows(6)
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::same(10))
+                        .hint_text("Collez ici la fiche JSON donnée par ChatGPT ou Gemini"),
+                );
+                let can = !self.character_sheet.trim().is_empty();
+                if ui.add_enabled(can, egui::Button::new("Appliquer la fiche")).clicked() {
+                    match studio_core::config::CharacterSheet::parse(&self.character_sheet) {
+                        Ok(sheet) => {
+                            sheet.apply(&mut self.cfg.brand);
+                            self.apply_brand(ctx);
+                            self.character_sheet.clear();
+                            self.status = "Personnage appliqué : vérifiez l'aperçu, puis « Enregistrer les réglages ».".into();
+                        }
+                        Err(e) => self.error = Some(format!("Fiche du personnage refusée : {e}")),
+                    }
+                }
+                ui.add_space(6.0);
                 if self.sheet.is_none() {
                     if let Ok(rgba) = raster::render(&studio_render::rig::sheet_svg(&self.marks), 770, 600) {
                         self.sheet = Some(texture(ctx, "sheet", 770, 600, &rgba));
