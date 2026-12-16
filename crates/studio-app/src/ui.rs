@@ -1,5 +1,9 @@
 //! Desktop interface (eframe/egui), in French. Heavy work runs on background threads.
+mod guide;
+mod home;
+mod labels;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, TextureHandle, Vec2};
+use guide::Guide;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -23,13 +27,13 @@ const NIGHT: Color32 = Color32::from_rgb(0x03, 0x07, 0x16);
 const NIGHT2: Color32 = Color32::from_rgb(0x07, 0x10, 0x33);
 const BORDER: Color32 = Color32::from_rgb(0x1B, 0x2A, 0x66);
 const TEXT: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF5);
-const MUTED: Color32 = Color32::from_rgb(0x71, 0x80, 0x96);
+const MUTED: Color32 = Color32::from_rgb(0x99, 0xAA, 0xC6);
 const INPUT: Color32 = Color32::from_rgb(0x04, 0x0B, 0x24);
 const HOVER: Color32 = Color32::from_rgb(0x0D, 0x1A, 0x4D);
 const TEXT2: Color32 = Color32::from_rgb(0xA9, 0xB4, 0xD0);
-const OK: Color32 = Color32::from_rgb(0x3C, 0x8C, 0x52);
+const OK: Color32 = Color32::from_rgb(0x52, 0xCE, 0x97);
 const WARN: Color32 = Color32::from_rgb(0xE8, 0xA3, 0x3D);
-const ERR: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
+const ERR: Color32 = Color32::from_rgb(0xFF, 0x82, 0x85);
 
 // Brand colours of the interface (Réglages → Marque); Tobin IA blues by default.
 static PRIMARY: AtomicU32 = AtomicU32::new(0x0040FF);
@@ -122,6 +126,7 @@ enum Screen {
     Generation,
     Preview,
     Settings,
+    Guide,
 }
 
 enum Msg {
@@ -150,8 +155,12 @@ struct App {
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     busy: Option<String>,
+    awaiting_script: bool,
     cancel: Arc<AtomicBool>,
     ffmpeg_ok: bool,
+    guide: Guide,
+    return_screen: Screen,
+    show_demo: bool,
     // Subject screen
     doc_path: String,
     // Storyboard screen
@@ -242,7 +251,7 @@ fn style(ctx: &egui::Context) {
         v.widgets.hovered.weak_bg_fill = HOVER;
         v.widgets.hovered.bg_fill = HOVER;
         v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, light_blue());
+        v.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, light_blue());
         v.widgets.active.weak_bg_fill = dark_blue();
         v.widgets.active.bg_fill = dark_blue();
         v.widgets.open.weak_bg_fill = HOVER;
@@ -260,6 +269,8 @@ fn style(ctx: &egui::Context) {
         s.spacing.item_spacing = Vec2::new(10.0, 10.0);
         s.spacing.button_padding = Vec2::new(16.0, 8.0);
         s.spacing.interact_size = Vec2::new(40.0, 34.0);
+        s.spacing.icon_width = 20.0;
+        s.spacing.icon_width_inner = 12.0;
         s.spacing.slider_width = 220.0;
         s.text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
@@ -283,7 +294,7 @@ fn title(ui: &mut egui::Ui, text: &str, size: f32) {
 }
 
 fn caption(text: impl Into<String>) -> RichText {
-    RichText::new(text).size(13.0).color(TEXT2)
+    RichText::new(text).size(14.0).color(TEXT2)
 }
 
 /// Page title and one-line explanation, identical on every screen.
@@ -298,7 +309,6 @@ fn primary(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
         enabled,
         egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
             .fill(blue())
-            .stroke(Stroke::NONE)
             .min_size(Vec2::new(0.0, 40.0)),
     )
 }
@@ -309,7 +319,6 @@ fn primary_wide(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response 
         enabled,
         egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
             .fill(blue())
-            .stroke(Stroke::NONE)
             .min_size(Vec2::new(w, 44.0)),
     )
 }
@@ -413,7 +422,7 @@ impl App {
         style(&cc.egui_ctx);
         let (w, h, rgba) = rgba_icon(&logo_document(&marks.logo_href, 96), 96);
         let ffmpeg_ok = Ff::locate(&cfg.paths).is_ok();
-        let voice_test = cfg.elevenlabs.voice_id.is_empty();
+        let voice_test = cfg.elevenlabs.offline || cfg.elevenlabs.voice_id.trim().is_empty();
         let mut app = Self {
             data_dir: cfg.data_dir(),
             cfg,
@@ -431,8 +440,12 @@ impl App {
             tx,
             rx,
             busy: None,
+            awaiting_script: false,
             cancel: Arc::new(AtomicBool::new(false)),
             ffmpeg_ok,
+            guide: Guide::Overview,
+            return_screen: Screen::Subject,
+            show_demo: true,
             doc_path: String::new(),
             selected: None,
             demand: String::new(),
@@ -457,6 +470,7 @@ impl App {
             marks,
         };
         app.refresh_status();
+        app.show_demo = !app.claude_ready();
         app
     }
 
@@ -487,12 +501,16 @@ impl App {
     }
 
     fn claude(&self) -> Result<Claude> {
+        if let Some(reason) = self.script_issue() {
+            return Err(StudioError::Config(reason.into()));
+        }
         Claude::from_config(&self.cfg)
     }
 
     fn handle(&mut self, msg: Msg, ctx: &egui::Context) {
         match msg {
             Msg::Storyboard(r) => {
+                self.awaiting_script = false;
                 self.busy = None;
                 match r {
                     Ok((sb, usage)) => {
@@ -595,6 +613,10 @@ impl App {
             self.error = Some(format!("Storyboard invalide : {}", errs.join(" ; ")));
             return;
         }
+        if let Some(reason) = self.voice_issue() {
+            self.error = Some(reason.into());
+            return;
+        }
         let voice = if self.voice_test {
             Voice::Test
         } else {
@@ -666,27 +688,13 @@ impl App {
             Connection::ClaudeCode => {
                 Some(find_cli(&c.cli_path, "claude").map_err(|e| e.to_string()))
             }
-            Connection::Codex => Some(find_cli(&c.codex_path, "codex").map_err(|e| e.to_string())),
-            Connection::Api => None,
+            Connection::Api | Connection::Codex => None,
         };
         self.ffmpeg_ok = Ff::locate(&self.cfg.paths).is_ok();
     }
 
-    /// Claude can be called (API key present, or the `claude` command found).
     fn claude_ready(&self) -> bool {
-        match self.cfg.claude.connection {
-            Connection::Api => self.keys[0] != KeySource::Missing,
-            Connection::ClaudeCode | Connection::Codex => matches!(self.cli, Some(Ok(_))),
-        }
-    }
-
-    /// Name shown to the user for the AI connection.
-    fn ai_name(&self) -> &'static str {
-        match self.cfg.claude.connection {
-            Connection::Api => "Claude API",
-            Connection::ClaudeCode => "Claude Code",
-            Connection::Codex => "Codex",
-        }
+        self.script_issue().is_none()
     }
 
     /// Reloads the company logo and uniform text after the brand settings changed.
@@ -704,16 +712,6 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(
             self.cfg.brand.product_name.clone(),
         ));
-    }
-
-    fn claude_hint(&self) -> &'static str {
-        match self.cfg.claude.connection {
-            Connection::Api => "Clé API Claude absente : Réglages → Connexion à l'IA.",
-            Connection::ClaudeCode => {
-                "Commande « claude » introuvable : Réglages → Connexion à l'IA."
-            }
-            Connection::Codex => "Commande « codex » introuvable : Réglages → Connexion à l'IA.",
-        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -740,11 +738,11 @@ impl App {
         let items = [
             (
                 Screen::Subject,
-                "Sujet",
+                "Accueil",
                 true,
                 !self.project.subject.is_empty(),
             ),
-            (Screen::Storyboard, "Storyboard", has_sb, has_sb),
+            (Screen::Storyboard, "Scènes", has_sb, has_sb),
             (
                 Screen::Generation,
                 "Génération",
@@ -769,6 +767,7 @@ impl App {
                     .color(MUTED),
             );
             self.nav(ui, Screen::Settings, None, "Réglages", true, false);
+            self.nav(ui, Screen::Guide, None, "Guide", true, false);
         });
     }
 
@@ -788,7 +787,18 @@ impl App {
             egui::Sense::hover()
         };
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), sense);
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, active, label)
+        });
         let p = ui.painter();
+        if resp.has_focus() {
+            p.rect_stroke(
+                rect,
+                10.0,
+                Stroke::new(2.0_f32, cyan()),
+                egui::StrokeKind::Inside,
+            );
+        }
         if active {
             p.rect_filled(rect, 10.0, blue().gamma_multiply(0.22));
             p.rect_filled(
@@ -801,8 +811,9 @@ impl App {
         }
         let c = egui::pos2(rect.min.x + 26.0, rect.center().y);
         let (fill, mark) = match (number, done) {
+            (None, _) if screen == Screen::Guide => (Color32::TRANSPARENT, "?".to_owned()),
             (None, _) => (Color32::TRANSPARENT, "⚙".to_owned()),
-            (Some(_), true) if !active => (OK, "✓".to_owned()),
+            (Some(_), true) if !active => (dark_blue(), "✓".to_owned()),
             (Some(n), _) => (
                 if active { blue() } else { Color32::TRANSPARENT },
                 n.to_string(),
@@ -843,7 +854,11 @@ impl App {
             text_color,
         );
         if resp.clicked() {
-            self.screen = screen;
+            if screen == Screen::Guide {
+                self.open_guide(Guide::Overview);
+            } else {
+                self.screen = screen;
+            }
         }
     }
 
@@ -855,7 +870,9 @@ impl App {
                 .as_ref()
                 .map(|s| s.title.clone())
                 .unwrap_or_else(|| "Nouveau projet".into());
+            let name_width = (ui.available_width() - 530.0).clamp(100.0, 320.0);
             ui.vertical(|ui| {
+                ui.set_max_width(name_width);
                 ui.label(RichText::new("PROJET").size(11.0).color(MUTED));
                 ui.add(
                     egui::Label::new(
@@ -867,7 +884,9 @@ impl App {
                 );
             });
             ui.add_space(8.0);
-            chip(ui, self.export_format.name(), blue());
+            if ui.available_width() > 575.0 {
+                chip(ui, self.export_format.name(), blue());
+            }
             let (state, color) = match (
                 &self.busy,
                 &self.error,
@@ -877,22 +896,26 @@ impl App {
                 (Some(_), _, _, _) => ("En cours", cyan()),
                 (_, Some(_), _, _) => ("Erreur", ERR),
                 (_, _, _, Some(_)) => ("Vidéo prête", OK),
-                (_, _, Some(_), _) => ("Storyboard prêt", light_blue()),
+                (_, _, Some(_), _) => ("Scènes prêtes", light_blue()),
                 _ => ("Brouillon", MUTED),
             };
-            chip(ui, state, color);
+            if ui.available_width() > 475.0 {
+                chip(ui, state, color);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Ouvrir le dossier du projet").clicked() {
+                if ui.available_width() > 335.0 && ui.button("Dossier du projet").clicked() {
                     let dir = self.project.dir(&self.data_dir);
                     let _ = std::fs::create_dir_all(&dir);
                     open_path(&dir);
                 }
-                if ui.button("Nouveau projet").clicked() {
-                    self.project = Project::new();
-                    self.last_output = None;
-                    self.steps.clear();
-                    self.selected = None;
-                    self.screen = Screen::Subject;
+                if ui
+                    .add_enabled(self.busy.is_none(), egui::Button::new("Nouveau projet"))
+                    .clicked()
+                {
+                    self.open_project(Project::new());
+                    self.show_demo = !self.claude_ready();
+                    self.voice_test = self.cfg.elevenlabs.offline
+                        || self.cfg.elevenlabs.voice_id.trim().is_empty();
                 }
             });
         });
@@ -901,32 +924,11 @@ impl App {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         // Indicators are laid out first (right side) so a long status is truncated, not overlapped.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let dot = |ui: &mut egui::Ui, ok: bool, text: &str| {
-                ui.label(
-                    RichText::new(text)
-                        .size(13.0)
-                        .color(if ok { TEXT2 } else { MUTED }),
-                );
-                ui.label(
-                    RichText::new("●")
-                        .size(10.0)
-                        .color(if ok { OK } else { ERR }),
-                );
-            };
-            let voice = if self.voice_test {
-                "Voix de test"
+            ui.label(caption(if self.ffmpeg_ok {
+                "Export disponible"
             } else {
-                "ElevenLabs"
-            };
-            dot(
-                ui,
-                self.voice_test || self.keys[1] != KeySource::Missing,
-                voice,
-            );
-            ui.add_space(8.0);
-            dot(ui, self.claude_ready(), self.ai_name());
-            ui.add_space(8.0);
-            dot(ui, self.ffmpeg_ok, "FFmpeg");
+                "Export indisponible"
+            }));
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(b) = &self.busy {
                     ui.spinner();
@@ -963,41 +965,11 @@ impl App {
         ui.add_space(14.0);
     }
 
-    fn subject_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let dropped: Vec<PathBuf> = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .filter_map(|f| f.path.clone())
-                .collect()
-        });
-        for p in dropped {
-            self.add_document(&p);
-        }
-        page_header(ui, "Nouvelle vidéo", "Décrivez le sujet : Claude Opus écrit le scénario et le storyboard, vous relisez tout avant l'export.");
-        let right_w = 380.0;
-        let left_w = (ui.available_width() - right_w - 20.0).max(380.0);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(left_w);
-                    section(ui, "Sujet de la vidéo", |ui| {
-                        ui.label(caption("Une ou deux phrases suffisent : de quoi parle la vidéo, pour qui, avec quel message."));
-                        let r = ui.add(
-                            egui::TextEdit::multiline(&mut self.project.subject)
-                                .desired_rows(8)
-                                .desired_width(f32::INFINITY)
-                                .margin(egui::Margin::same(12))
-                                .hint_text("Ex. : expliquez en 45 secondes pourquoi un collaborateur IA ne doit rien envoyer sans validation humaine."),
-                        );
-                        if r.lost_focus() {
-                            self.save();
-                        }
-                        let chars = self.project.subject.chars().count();
-                        ui.label(caption(format!("{chars} caractères")));
-                    });
-                    section(ui, "Documents de référence (facultatif)", |ui| {
-                        ui.label(caption("Fichiers texte (.txt, .md) transmis à Claude comme données : glissez-les sur la fenêtre ou indiquez leur chemin."));
+    fn documents(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new(format!("Documents joints ({})", self.project.documents.len()))
+            .default_open(!self.project.documents.is_empty())
+            .show(ui, |ui| {
+                        ui.label(caption("Déposez un fichier texte (.txt ou .md) dans cette fenêtre. Claude le recevra avec votre sujet."));
                         ui.horizontal(|ui| {
                             ui.add(input(&mut self.doc_path).hint_text("Chemin du fichier").desired_width((ui.available_width() - 110.0).max(120.0)));
                             if ui.button("Ajouter").clicked() {
@@ -1008,7 +980,7 @@ impl App {
                         let mut remove = None;
                         for (i, (name, text)) in self.project.documents.iter().enumerate() {
                             ui.horizontal(|ui| {
-                                ui.label(format!("📄 {name}"));
+                                ui.label(name);
                                 ui.label(caption(format!("{} caractères", text.chars().count())));
                                 if ui.small_button("Retirer").clicked() {
                                     remove = Some(i);
@@ -1019,112 +991,7 @@ impl App {
                             self.project.documents.remove(i);
                             self.save();
                         }
-                    });
-                    let projects = Project::list(&self.data_dir);
-                    if !projects.is_empty() {
-                        section(ui, "Projets récents", |ui| {
-                            for p in projects.into_iter().take(8) {
-                                let name = p.storyboard.as_ref().map(|s| s.title.clone()).unwrap_or_else(|| p.subject.chars().take(70).collect());
-                                let name = if name.is_empty() { "Sans titre".to_owned() } else { name };
-                                let format = p.storyboard.as_ref().map(|s| s.format).or(p.format).unwrap_or(Format::Vertical);
-                                ui.horizontal(|ui| {
-                                    if ui.link(name).clicked() {
-                                        self.export_format = format;
-                                        self.screen = if p.storyboard.is_some() { Screen::Storyboard } else { Screen::Subject };
-                                        self.project = p.clone();
-                                        self.last_output = None;
-                                        self.selected = None;
-                                    }
-                                    ui.label(caption(format.name()));
-                                });
-                            }
-                        });
-                    }
-                });
-                ui.add_space(20.0);
-                ui.vertical(|ui| {
-                    ui.set_width(right_w);
-                    section(ui, "Format", |ui| {
-                        ui.horizontal(|ui| {
-                            for (f, label, sub, size) in [
-                                (Format::Vertical, "Vertical 9:16", "Shorts, Reels, TikTok", Vec2::new(30.0, 52.0)),
-                                (Format::Horizontal, "Horizontal 16:9", "YouTube, site web", Vec2::new(56.0, 32.0)),
-                            ] {
-                                let selected = self.project.format == Some(f);
-                                let fr = egui::Frame::default()
-                                    .fill(if selected { blue().gamma_multiply(0.22) } else { NIGHT })
-                                    .stroke(Stroke::new(if selected { 2.0_f32 } else { 1.0 }, if selected { blue() } else { BORDER }))
-                                    .corner_radius(CornerRadius::same(12))
-                                    .inner_margin(12.0);
-                                let r = fr.show(ui, |ui| {
-                                    ui.set_width(138.0);
-                                    ui.vertical_centered(|ui| {
-                                        let (rect, _) = ui.allocate_exact_size(Vec2::new(80.0, 58.0), egui::Sense::hover());
-                                        let color = if selected { Color32::WHITE } else { light_blue() };
-                                        ui.painter().rect_stroke(egui::Rect::from_center_size(rect.center(), size), 5.0, Stroke::new(2.0_f32, color), egui::StrokeKind::Inside);
-                                        ui.label(RichText::new(label).strong().color(Color32::WHITE));
-                                        ui.label(caption(sub));
-                                    });
-                                });
-                                if r.response.interact(egui::Sense::click()).clicked() {
-                                    self.project.format = Some(f);
-                                    self.project.target_duration_s = if f == Format::Vertical { 45 } else { 120 };
-                                    self.export_format = f;
-                                }
-                            }
-                        });
-                    });
-                    section(ui, "Durée cible", |ui| {
-                        ui.add(egui::Slider::new(&mut self.project.target_duration_s, 20..=180).suffix(" s"));
-                        ui.label(caption(format!("Environ {} caractères de narration.", self.project.target_duration_s * 14)));
-                    });
-                    section(ui, "Génération", |ui| {
-                        egui::Grid::new("gen_info").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                            let model = match self.cfg.claude.connection {
-                                Connection::Codex if self.cfg.claude.codex_model.is_empty() => "modèle par défaut de Codex".to_owned(),
-                                Connection::Codex => self.cfg.claude.codex_model.clone(),
-                                _ => self.cfg.claude.model.clone(),
-                            };
-                            kv(ui, "Scénario", format!("{} ({model})", self.ai_name()));
-                            kv(ui, "Voix", if self.voice_test { "Voix de test hors ligne".to_owned() } else { "ElevenLabs".to_owned() });
-                        });
-                        ui.add_space(6.0);
-                        let ready = self.claude_ready();
-                        let can = ready && !self.project.subject.trim().is_empty() && self.busy.is_none();
-                        let hint = if ready { "Saisissez d'abord un sujet." } else { self.claude_hint() };
-                        if primary_wide(ui, can, "Générer le storyboard").on_disabled_hover_text(hint).clicked() {
-                            self.generate_storyboard(ctx);
-                        }
-                        if self.busy.is_some() && secondary_wide(ui, "Annuler la demande").clicked() {
-                            self.busy = None;
-                            self.status = "Demande abandonnée (la réponse sera ignorée).".into();
-                            let (tx, rx) = channel();
-                            self.tx = tx;
-                            self.rx = rx;
-                        }
-                        let cost = match self.cfg.claude.connection {
-                            Connection::Api => "Appel facturé sur la clé API (1 requête, 2 corrections au plus).",
-                            Connection::ClaudeCode => "Utilise la connexion de Claude Code (abonnement ou compte configuré).",
-                            Connection::Codex => "Utilise la connexion de Codex (abonnement ChatGPT ou compte configuré).",
-                        };
-                        ui.label(caption(cost));
-                    });
-                    section(ui, "Démo gratuite", |ui| {
-                        ui.label(caption("Storyboard et voix de test fournis : aucun appel, aucune clé."));
-                        if secondary_wide(ui, "Charger la démo hors ligne").clicked() {
-                            self.project = Project::new();
-                            self.project.subject = "Démo : rien ne part sans votre validation.".into();
-                            self.project.storyboard = Some(demo::storyboard());
-                            self.project.target_duration_s = 18;
-                            self.voice_test = true;
-                            self.export_format = Format::Vertical;
-                            self.save();
-                            self.screen = Screen::Storyboard;
-                        }
-                    });
-                });
             });
-        });
     }
 
     fn add_document(&mut self, p: &std::path::Path) {
@@ -1160,7 +1027,8 @@ impl App {
             format: self.project.format,
             target_duration_s: self.project.target_duration_s,
         };
-        self.spawn("Claude écrit le storyboard…", ctx, move |tx, _| {
+        self.awaiting_script = true;
+        self.spawn("Claude prépare vos scènes…", ctx, move |tx, _| {
             let _ = tx.send(Msg::Storyboard(claude.generate(&req)));
         });
     }
@@ -1170,6 +1038,7 @@ impl App {
         ctx: &egui::Context,
         sb: &Storyboard,
         i: usize,
+        format: Format,
         budget: &mut u32,
     ) -> Option<TextureHandle> {
         let prev_pose = i
@@ -1178,7 +1047,7 @@ impl App {
             .unwrap_or("");
         let key = hash_of(
             &sb.scenes[i],
-            &format!("{}{prev_pose}{}", self.export_format.name(), sb.title),
+            &format!("{}{prev_pose}{}", format.name(), sb.title),
         );
         if let Some(t) = self.thumbs.get(&key) {
             return Some(t.clone());
@@ -1188,9 +1057,9 @@ impl App {
             return None;
         }
         *budget -= 1;
-        let mut comp = Composition::estimate(sb.clone(), self.export_format);
+        let mut comp = Composition::estimate(sb.clone(), format);
         comp.marks = self.marks.clone();
-        let (w, h) = if self.export_format == Format::Vertical {
+        let (w, h) = if format == Format::Vertical {
             (216, 384)
         } else {
             (384, 216)
@@ -1209,7 +1078,7 @@ impl App {
         let mut changed = false;
         let mut comp = Composition::estimate(sb.clone(), self.export_format);
         comp.marks = self.marks.clone();
-        ui.label(RichText::new("STORYBOARD").size(11.5).color(MUTED));
+        ui.label(RichText::new("VOS SCÈNES").size(11.5).color(MUTED));
         changed |= ui
             .add(
                 input(&mut sb.title)
@@ -1249,19 +1118,19 @@ impl App {
         }
 
         egui::TopBottomPanel::bottom("sb_footer").frame(egui::Frame::default().fill(NIGHT2).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(14)).inner_margin(egui::Margin::symmetric(16, 12))).show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Format d'export :");
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Format");
                 combo(ui, "export_format", &mut self.export_format, Format::ALL, Format::name);
-                ui.checkbox(&mut self.voice_test, "Voix de test hors ligne");
-                let can = errors.is_empty() && self.busy.is_none() && self.ffmpeg_ok;
-                let label = if self.voice_test { "Valider et générer la vidéo (voix de test)" } else { "Valider et générer la voix + la vidéo" };
-                let r = primary(ui, can, label).on_disabled_hover_text(if !self.ffmpeg_ok { "FFmpeg introuvable." } else { "Corrigez d'abord le storyboard." });
+                if ui.button("Choisir la voix").clicked() { self.open_guide(Guide::Voice); }
+                let can = errors.is_empty() && self.busy.is_none() && self.ffmpeg_ok && self.voice_issue().is_none();
+                let label = if self.voice_test { "Créer la vidéo hors ligne" } else { "Créer avec ElevenLabs · payant" };
+                let r = primary(ui, can, label);
                 if r.clicked() {
                     self.project.storyboard = Some(sb.clone());
                     self.save();
                     self.start_generation(ctx);
                 }
-                if ui.button("Exporter le storyboard (JSON)").clicked() {
+                if ui.button("Sauver les scènes (.json)").clicked() {
                     let path = self.project.dir(&self.data_dir).join("storyboard.json");
                     match std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(&path, serde_json::to_vec_pretty(&sb).unwrap())) {
                         Ok(()) => self.status = format!("Storyboard exporté : {}", path.display()),
@@ -1269,9 +1138,15 @@ impl App {
                     }
                 }
             });
-            if !self.voice_test {
+            if !self.ffmpeg_ok {
+                ui.colored_label(WARN, "Export indisponible. Vérifiez FFmpeg dans Réglages, puis Vidéo et dossiers.");
+            } else if let Some(reason) = self.voice_issue() {
+                ui.colored_label(WARN, reason);
+            } else if self.voice_test {
+                ui.label(caption("Gratuit · les textes de la démo ont une voix enregistrée. Les nouveaux textes restent silencieux."));
+            } else {
                 let chars: usize = sb.scenes.iter().map(|s| s.narration.chars().count()).sum();
-                ui.label(RichText::new(format!("ElevenLabs : au plus {chars} caractères facturés (les scènes déjà en cache ne sont pas renvoyées).")).small().color(TEXT2));
+                ui.label(caption(format!("ElevenLabs · environ {chars} caractères. Les enregistrements déjà disponibles sont réutilisés.")));
             }
         });
 
@@ -1298,7 +1173,7 @@ impl App {
                 egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
                 |ui| {
                     for i in 0..sb.scenes.len() {
-                        let tex = self.thumb(ctx, &sb, i, &mut budget);
+                        let tex = self.thumb(ctx, &sb, i, self.export_format, &mut budget);
                         let s = &sb.scenes[i];
                         let dur = comp.timings[i].dur;
                         let selected = self.selected == Some(i);
@@ -1340,7 +1215,7 @@ impl App {
                                                 &format!("{dur:.1} s").replace('.', ","),
                                                 TEXT2,
                                             );
-                                            chip(ui, s.purpose.name(), light_blue());
+                                            chip(ui, labels::purpose(s.purpose), light_blue());
                                         });
                                         let narr: String = s.narration.chars().take(120).collect();
                                         ui.label(
@@ -1352,23 +1227,27 @@ impl App {
                                             .color(Color32::WHITE),
                                         );
                                         ui.horizontal_wrapped(|ui| {
-                                            chip(ui, s.background.preset.name(), TEXT2);
-                                            chip(ui, s.character.pose.name(), TEXT2);
-                                            chip(ui, s.character.expression.name(), TEXT2);
+                                            chip(ui, labels::preset(s.background.preset), TEXT2);
+                                            chip(ui, labels::pose(s.character.pose), TEXT2);
+                                            chip(
+                                                ui,
+                                                labels::expression(s.character.expression),
+                                                TEXT2,
+                                            );
                                         });
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             if ui.button("Modifier").clicked() {
                                                 action = Some((i, "edit"));
                                             }
                                             if ui
-                                                .small_button("↑")
+                                                .small_button("Monter")
                                                 .on_hover_text("Monter")
                                                 .clicked()
                                             {
                                                 action = Some((i, "up"));
                                             }
                                             if ui
-                                                .small_button("↓")
+                                                .small_button("Descendre")
                                                 .on_hover_text("Descendre")
                                                 .clicked()
                                             {
@@ -1382,7 +1261,7 @@ impl App {
                                                 action = Some((i, "dup"));
                                             }
                                             if ui
-                                                .small_button("🗑")
+                                                .small_button("Supprimer")
                                                 .on_hover_text("Supprimer")
                                                 .clicked()
                                             {
@@ -1436,24 +1315,26 @@ impl App {
     ) -> bool {
         let mut c = false;
         ui.horizontal(|ui| {
-            title(ui, &format!("Scène {} ({})", i + 1, sb.scenes[i].id), 18.0);
+            title(ui, &format!("Scène {}", i + 1), 18.0);
             if ui.small_button("Fermer").clicked() {
                 self.selected = None;
             }
         });
         let s = &mut sb.scenes[i];
-        ui.label("Narration (texte lu par la voix)");
+        let narration = ui.label("Narration (texte lu par la voix)");
         c |= ui
             .add(
                 egui::TextEdit::multiline(&mut s.narration)
                     .desired_rows(5)
                     .desired_width(f32::INFINITY),
             )
+            .labelled_by(narration.id)
             .changed();
-        ui.label("Texte à l'écran (60 caractères maximum)");
+        let overlay = ui.label("Texte à l’écran (60 caractères maximum)");
         let mut ost = s.on_screen_text.clone().unwrap_or_default();
         if ui
             .add(input(&mut ost).char_limit(60).desired_width(f32::INFINITY))
+            .labelled_by(overlay.id)
             .changed()
         {
             s.on_screen_text = (!ost.is_empty()).then_some(ost);
@@ -1473,7 +1354,7 @@ impl App {
                         "preset",
                         &mut s.background.preset,
                         Preset::ALL,
-                        Preset::name,
+                        labels::preset,
                     );
                     c |= combo(
                         ui,
@@ -1485,7 +1366,7 @@ impl App {
                 });
                 ui.end_row();
                 ui.label("Pose");
-                c |= combo(ui, "pose", &mut s.character.pose, Pose::ALL, Pose::name);
+                c |= combo(ui, "pose", &mut s.character.pose, Pose::ALL, labels::pose);
                 ui.end_row();
                 ui.label("Expression");
                 c |= combo(
@@ -1493,7 +1374,7 @@ impl App {
                     "expr",
                     &mut s.character.expression,
                     Expression::ALL,
-                    Expression::name,
+                    labels::expression,
                 );
                 ui.end_row();
                 ui.label("Voix");
@@ -1511,7 +1392,7 @@ impl App {
                     "transition",
                     &mut s.transition.kind,
                     TransitionType::ALL,
-                    TransitionType::name,
+                    labels::transition,
                 );
                 ui.end_row();
                 ui.label("Personnage");
@@ -1551,13 +1432,13 @@ impl App {
         title(ui, "Accessoires", 15.0);
         let mut remove = None;
         for (j, p) in s.props.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 c |= combo(
                     ui,
                     &format!("prop{j}"),
                     &mut p.kind,
                     PropType::ALL,
-                    PropType::name,
+                    labels::prop,
                 );
                 c |= ui
                     .add(egui::DragValue::new(&mut p.x).range(0.0..=1.0).speed(0.01))
@@ -1573,7 +1454,7 @@ impl App {
                             .prefix("× "),
                     )
                     .changed();
-                if ui.small_button("×").clicked() {
+                if ui.small_button("Retirer").clicked() {
                     remove = Some(j);
                 }
             });
@@ -1627,15 +1508,15 @@ impl App {
         title(ui, "Mouvements", 15.0);
         let mut remove = None;
         for (j, a) in s.animations.iter().enumerate() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!(
                     "{} → {} ({:.0} %–{:.0} %)",
-                    a.kind.name(),
-                    a.target,
+                    labels::movement(a.kind),
+                    labels::target(a.target()),
                     a.start * 100.0,
                     a.end * 100.0
                 ));
-                if ui.small_button("×").clicked() {
+                if ui.small_button("Retirer").clicked() {
                     remove = Some(j);
                 }
             });
@@ -1658,6 +1539,13 @@ impl App {
                 .hint_text("Ex. : plus drôle, il montre l'écran du doigt, décor sombre"),
         );
         let key_ok = self.claude_ready() && self.busy.is_none();
+        if !self.claude_ready()
+            && ui
+                .link("Configurer Claude pour cette modification")
+                .clicked()
+        {
+            self.open_guide(Guide::Script);
+        }
         ui.horizontal(|ui| {
             if primary(ui, key_ok && !self.demand.trim().is_empty(), "Envoyer").clicked() {
                 let d = std::mem::take(&mut self.demand);
@@ -1681,93 +1569,100 @@ impl App {
     }
 
     fn generation_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        page_header(ui, "Génération", "Voix, calage, rendu des images et assemblage. Les voix déjà générées restent en cache.");
-        let left_w = 340.0;
-        let mid_w = 380.0;
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(left_w);
-                section(ui, "Étapes", |ui| {
-                    for (step, state) in &self.steps {
-                        let (icon, color) = match state {
-                            StepState::Waiting => ("○", MUTED),
-                            StepState::Running => ("●", cyan()),
-                            StepState::Done => ("✓", OK),
-                            StepState::Failed => ("✗", ERR),
-                        };
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(icon).color(color).strong());
-                            ui.label(RichText::new(step.label()).color(
-                                if *state == StepState::Waiting {
-                                    TEXT2
-                                } else {
-                                    Color32::WHITE
-                                },
-                            ));
-                        });
-                    }
-                    let (done, total) = self.frames;
-                    if total > 0 {
-                        ui.add_space(6.0);
-                        ui.add(
-                            egui::ProgressBar::new(done as f32 / total as f32)
-                                .text(format!("Images {done} / {total}"))
-                                .fill(blue())
-                                .corner_radius(CornerRadius::same(8)),
-                        );
-                    }
-                    ui.add_space(8.0);
-                    if self.busy.is_some() {
-                        if secondary_wide(ui, "Annuler").clicked() {
-                            self.cancel.store(true, Ordering::Relaxed);
+        page_header(ui, "Création de la vidéo", "Vous pouvez suivre l’avancement ici. La vidéo s’ouvrira dans l’aperçu dès qu’elle sera prête.");
+        egui::ScrollArea::vertical()
+            .id_salt("progress")
+            .show(ui, |ui| {
+                ui.columns(2, |cols| {
+                    let ui = &mut cols[0];
+                    section(ui, "Étapes", |ui| {
+                        for (step, state) in &self.steps {
+                            let (icon, color) = match state {
+                                StepState::Waiting => ("○", MUTED),
+                                StepState::Running => ("●", cyan()),
+                                StepState::Done => ("✓", OK),
+                                StepState::Failed => ("✗", ERR),
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(icon).color(color).strong());
+                                let label = match step {
+                                    Step::Validation => "Vérifier les scènes",
+                                    Step::Voice => "Préparer la voix",
+                                    Step::Narration => "Synchroniser le son et le texte",
+                                    Step::Frames => "Assembler les images",
+                                    Step::Check => "Vérifier la vidéo",
+                                };
+                                ui.label(RichText::new(label).color(
+                                    if *state == StepState::Waiting {
+                                        TEXT2
+                                    } else {
+                                        Color32::WHITE
+                                    },
+                                ));
+                            });
                         }
-                    } else if self.steps.iter().any(|s| s.1 == StepState::Failed) {
-                        if primary_wide(ui, true, "Reprendre").clicked() {
-                            self.start_generation(ctx);
+                        let (done, total) = self.frames;
+                        if total > 0 {
+                            ui.add_space(6.0);
+                            ui.add(
+                                egui::ProgressBar::new(done as f32 / total as f32)
+                                    .text(format!("Images {done} / {total}"))
+                                    .fill(blue())
+                                    .corner_radius(CornerRadius::same(8)),
+                            );
                         }
-                    } else if self.last_output.is_some()
-                        && primary_wide(ui, true, "Voir l'aperçu").clicked()
-                    {
-                        self.screen = Screen::Preview;
-                    }
-                });
-            });
-            ui.add_space(16.0);
-            ui.vertical(|ui| {
-                ui.set_width(mid_w);
-                section(ui, "Image en cours", |ui| match &self.live {
-                    Some(t) => {
-                        let size = t.size_vec2();
-                        let scale = (ui.available_width() / size.x).min(520.0 / size.y);
-                        ui.add(
-                            egui::Image::new(t)
-                                .fit_to_exact_size(size * scale)
-                                .corner_radius(10),
-                        );
-                    }
-                    None => {
-                        ui.label(caption("L'aperçu apparaît dès les premières images."));
-                    }
-                });
-            });
-            ui.add_space(16.0);
-            ui.vertical(|ui| {
-                section(ui, "Journal", |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(520.0)
-                        .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            for l in &self.log {
-                                ui.label(
-                                    RichText::new(l)
-                                        .monospace()
-                                        .color(if l.starts_with("Échec") { ERR } else { TEXT2 }),
-                                );
+                        ui.add_space(8.0);
+                        if self.busy.is_some() {
+                            if secondary_wide(ui, "Annuler").clicked() {
+                                self.cancel.store(true, Ordering::Relaxed);
                             }
-                        });
+                        } else if self.steps.iter().any(|s| s.1 == StepState::Failed) {
+                            if primary_wide(
+                                ui,
+                                self.voice_issue().is_none(),
+                                if self.voice_test {
+                                    "Reprendre hors ligne"
+                                } else {
+                                    "Reprendre · ElevenLabs payant"
+                                },
+                            )
+                            .clicked()
+                            {
+                                self.start_generation(ctx);
+                            }
+                        } else if self.last_output.is_some()
+                            && primary_wide(ui, true, "Voir l'aperçu").clicked()
+                        {
+                            self.screen = Screen::Preview;
+                        }
+                    });
+                    ui.collapsing("Détails techniques", |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(220.0)
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                for line in &self.log {
+                                    ui.label(caption(line));
+                                }
+                            });
+                    });
+                    let ui = &mut cols[1];
+                    section(ui, "Image en cours", |ui| match &self.live {
+                        Some(t) => {
+                            let size = t.size_vec2();
+                            let scale = (ui.available_width() / size.x).min(410.0 / size.y);
+                            ui.add(
+                                egui::Image::new(t)
+                                    .fit_to_exact_size(size * scale)
+                                    .corner_radius(10),
+                            );
+                        }
+                        None => {
+                            ui.label(caption("L'aperçu apparaît dès les premières images."));
+                        }
+                    });
                 });
             });
-        });
     }
 
     fn preview_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -1776,68 +1671,68 @@ impl App {
             return;
         };
         let (mp4, srt, probe) = (out.mp4.clone(), out.srt.clone(), out.probe.clone());
-        page_header(ui, "Aperçu et export", "La vidéo est prête. L'application n'envoie rien : publiez vous-même le MP4 et le fichier .srt.");
+        page_header(
+            ui,
+            "Aperçu et export",
+            "Votre vidéo et ses sous-titres sont enregistrés sur cet ordinateur.",
+        );
         egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(440.0);
+        ui.columns(2, |cols| {
+            let ui = &mut cols[0];
                 section(ui, "Vidéo", |ui| {
                     if self.preview.is_none() {
                         self.preview = self.snapshot(ctx, &mp4);
                     }
                     if let Some(t) = &self.preview {
                         let size = t.size_vec2();
-                        let scale = (ui.available_width() / size.x).min(560.0 / size.y);
+                        let scale = (ui.available_width() / size.x).min(385.0 / size.y);
                         ui.vertical_centered(|ui| {
                             ui.add(egui::Image::new(t).fit_to_exact_size(size * scale).corner_radius(10));
                         });
                     }
+                    ui.spacing_mut().slider_width = (ui.available_width() - 150.0).clamp(60.0, 220.0);
                     let r = ui.add(egui::Slider::new(&mut self.preview_t, 0.0..=probe.duration.max(0.1)).suffix(" s").text("position"));
                     if r.drag_stopped() || (r.changed() && !r.dragged()) {
                         self.preview = self.snapshot(ctx, &mp4);
                     }
                     ui.label(caption("Image extraite du MP4 final. Pour le son, ouvrez la vidéo dans le lecteur du système."));
                 });
-            });
-            ui.add_space(20.0);
-            ui.vertical(|ui| {
-                section(ui, "Fiche vidéo", |ui| {
-                    egui::Grid::new("fiche").num_columns(2).spacing([18.0, 8.0]).show(ui, |ui| {
-                        kv(ui, "Fichier", mp4.file_name().unwrap_or_default().to_string_lossy());
-                        kv(ui, "Durée", format!("{:.1} s", probe.duration).replace('.', ","));
-                        kv(ui, "Image", format!("{} × {}", probe.width, probe.height));
-                        kv(ui, "Codecs", format!("{} + {}", probe.video_codec, probe.audio_codec));
-                        if let Ok(m) = std::fs::metadata(&mp4) {
-                            kv(ui, "Taille", format!("{:.1} Mo", m.len() as f64 / 1_048_576.0).replace('.', ","));
-                        }
-                        if let Some(sb) = &self.project.storyboard {
-                            kv(ui, "Scènes", sb.scenes.len().to_string());
-                        }
-                        kv(ui, "Voix", if self.voice_test { "test hors ligne".to_owned() } else { format!("ElevenLabs ({})", self.cfg.elevenlabs.voice_id) });
-                        kv(ui, "Claude", format!("{} jetons en entrée, {} en sortie", self.project.claude_input_tokens, self.project.claude_output_tokens));
-                        kv(ui, "ElevenLabs", format!("{} caractères", self.project.elevenlabs_chars));
-                        kv(ui, "Sous-titres", srt.file_name().unwrap_or_default().to_string_lossy());
-                    });
-                });
+            let ui = &mut cols[1];
                 section(ui, "Actions", |ui| {
-                    if primary_wide(ui, true, "Ouvrir dans le lecteur du système").clicked() {
+                    if primary_wide(ui, true, "Lire la vidéo").clicked() {
                         open_path(&mp4);
                     }
                     if secondary_wide(ui, "Ouvrir le dossier").clicked() {
                         open_path(mp4.parent().unwrap_or(std::path::Path::new(".")));
                     }
-                    if secondary_wide(ui, "Enregistrer cette image comme couverture").clicked() {
+                    if secondary_wide(ui, "Enregistrer la couverture").clicked() {
                         let cover = mp4.with_extension("cover.png");
                         match Ff::locate(&self.cfg.paths).and_then(|ff| ff.snapshot(&mp4, self.preview_t, &cover)) {
                             Ok(()) => self.status = format!("Couverture : {}", cover.display()),
                             Err(e) => self.error = Some(e.to_string()),
                         }
                     }
-                    if secondary_wide(ui, "Modifier le storyboard").clicked() {
+                    if secondary_wide(ui, "Modifier les scènes").clicked() {
                         self.screen = Screen::Storyboard;
                     }
                 });
-            });
+                section(ui, "Votre vidéo", |ui| {
+                    ui.label(format!("{:.1} s · {} × {} pixels", probe.duration, probe.width, probe.height).replace('.', ","));
+                    for file in [&mp4, &srt] {
+                        ui.add(egui::Label::new(file.file_name().unwrap_or_default().to_string_lossy()).wrap());
+                    }
+                    ui.collapsing("Détails techniques et consommation", |ui| {
+                        ui.label(format!("{} + {}", probe.video_codec, probe.audio_codec));
+                        if let Ok(m) = std::fs::metadata(&mp4) {
+                            ui.label(format!("{:.1} Mo", m.len() as f64 / 1_048_576.0).replace('.', ","));
+                        }
+                        if let Some(sb) = &self.project.storyboard {
+                            ui.label(format!("{} scènes", sb.scenes.len()));
+                        }
+                        ui.label(format!("Claude · {} jetons en entrée, {} en sortie", self.project.claude_input_tokens, self.project.claude_output_tokens));
+                        ui.label(format!("ElevenLabs · {} caractères", self.project.elevenlabs_chars));
+                    });
+                });
         });
         });
     }
@@ -1880,24 +1775,45 @@ impl App {
             ui.label(RichText::new("●").size(10.0).color(color));
             ui.label(caption(format!("Clé : {src}")));
         });
-        ui.horizontal(|ui| {
+        if self.keys[k] == KeySource::Env {
+            ui.label(caption("Une clé est déjà fournie par cet ordinateur."));
+            return;
+        }
+        let label = ui.label("Clé privée · conservée dans le trousseau de cet ordinateur");
+        ui.horizontal_wrapped(|ui| {
             ui.add(
                 input(&mut self.key_input[k])
                     .password(true)
                     .hint_text("Coller la clé")
-                    .desired_width(280.0),
-            );
-            if ui.button("Enregistrer").clicked() && !self.key_input[k].trim().is_empty() {
+                    .desired_width(270.0),
+            )
+            .labelled_by(label.id);
+            if ui
+                .add_enabled(
+                    self.busy.is_none() && !self.key_input[k].trim().is_empty(),
+                    egui::Button::new("Enregistrer la clé"),
+                )
+                .clicked()
+            {
                 match secrets::save_key(kind, &self.key_input[k]) {
                     Ok(()) => self.status = format!("Clé {} enregistrée.", kind.label()),
                     Err(e) => self.error = Some(e.to_string()),
                 }
                 self.key_input[k].clear();
+                if k == 1 {
+                    self.voices.clear();
+                }
                 self.refresh_status();
             }
-            if ui.button("Supprimer").clicked() {
+            if self.keys[k] == KeySource::Keyring
+                && ui
+                    .add_enabled(self.busy.is_none(), egui::Button::new("Supprimer la clé"))
+                    .clicked()
+            {
                 if let Err(e) = secrets::delete_key(kind) {
                     self.error = Some(e.to_string());
+                } else if k == 1 {
+                    self.voices.clear();
                 }
                 self.refresh_status();
             }
@@ -1916,7 +1832,7 @@ impl App {
             self.cfg.brand.logo_svg = p.display().to_string();
         }
         ui.horizontal(|ui| {
-            ui.vertical(|ui| page_header(ui, "Réglages", "Les clés restent dans le trousseau du système ; elles ne sont jamais affichées ni écrites dans un fichier."));
+            title(ui, "Réglages", 28.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 if primary(ui, true, "Enregistrer les réglages").clicked() {
                     match self.cfg.save() {
@@ -1929,9 +1845,15 @@ impl App {
             });
         });
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.set_max_width(880.0);
+            ui.set_max_width(ui.available_width().min(880.0));
+            section(ui, "Scénario et voix", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Configurer le scénario").clicked() { self.open_guide(Guide::Script); }
+                    if ui.button("Choisir la voix").clicked() { self.open_guide(Guide::Voice); }
+                });
+            });
             section(ui, "Marque et entreprise", |ui| {
-                ui.label(caption("Tout ce qui identifie l'entreprise : nom, logo, texte sur la tenue du personnage, faits autorisés pour l'IA et prompt système. Laisser un texte vide reprend la version d'origine."));
+                ui.label(caption("Personnalisez votre nom, votre logo, les couleurs de la vidéo et la tenue du personnage."));
                 egui::Grid::new("brand_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     ui.label("Nom de l'entreprise");
                     ui.add(input(&mut self.cfg.brand.company_name).desired_width(360.0));
@@ -1967,115 +1889,27 @@ impl App {
                     (b.color_primary, b.color_accent) = (d.color_primary, d.color_accent);
                     (b.uniform_jacket, b.uniform_trim, b.uniform_pants, b.uniform_shoes) = (d.uniform_jacket, d.uniform_trim, d.uniform_pants, d.uniform_shoes);
                 }
-                let defaults = [
-                    ("Faits autorisés pour l'IA", "facts", studio_core::BRAND_FACTS),
-                    ("Prompt système (envoyé à chaque appel)", "system", studio_core::claude::SYSTEM_PROMPT),
-                ];
-                for (label, which, default) in defaults {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(label).strong());
-                    let field = if which == "facts" { &mut self.cfg.brand.facts } else { &mut self.cfg.brand.system_prompt };
-                    ui.horizontal(|ui| {
-                        if field.is_empty() {
-                            ui.label(caption("Version d'origine utilisée."));
-                            if ui.small_button("Personnaliser").clicked() {
-                                *field = default.to_owned();
-                            }
-                        } else if ui.small_button("Rétablir la version d'origine").clicked() {
-                            field.clear();
+                ui.collapsing("Informations sur l’entreprise pour le scénario", |ui| {
+                    let facts = &mut self.cfg.brand.facts;
+                    if facts.is_empty() {
+                        if ui.button("Personnaliser les informations").clicked() {
+                            *facts = studio_core::BRAND_FACTS.to_owned();
                         }
-                    });
-                    if !field.is_empty() {
-                        ui.add(egui::TextEdit::multiline(field).desired_rows(8).desired_width(f32::INFINITY).margin(egui::Margin::same(10)));
-                    }
-                }
-            });
-            section(ui, "Connexion à l'IA", |ui| {
-                let before = self.cfg.claude.connection;
-                ui.radio_value(&mut self.cfg.claude.connection, Connection::Api, "Clé API Anthropic (Claude, facturée à l'usage)");
-                ui.radio_value(&mut self.cfg.claude.connection, Connection::ClaudeCode, "Claude Code : commande « claude » et sa connexion (par exemple un abonnement Claude)");
-                ui.radio_value(&mut self.cfg.claude.connection, Connection::Codex, "Codex : commande « codex » et sa connexion (par exemple un abonnement ChatGPT)");
-                if self.cfg.claude.connection != before {
-                    self.refresh_status();
-                }
-                ui.add_space(6.0);
-                let (cmd, path) = match self.cfg.claude.connection {
-                    Connection::Api => {
-                        self.key_row(ui, 0, KeyKind::Anthropic);
-                        ("", None)
-                    }
-                    Connection::ClaudeCode => ("claude", Some(&mut self.cfg.claude.cli_path)),
-                    Connection::Codex => ("codex", Some(&mut self.cfg.claude.codex_path)),
-                };
-                if let Some(path) = path {
-                    let mut detect = false;
-                    ui.horizontal(|ui| {
-                        ui.label(format!("Chemin de « {cmd} »"));
-                        ui.add(input(path).hint_text("vide = détection automatique").desired_width(320.0));
-                        detect = ui.button("Détecter").clicked();
-                    });
-                    if detect {
-                        self.refresh_status();
-                    }
-                    match &self.cli {
-                        Some(Ok(p)) => ui.label(RichText::new(format!("✓ Commande trouvée : {}", p.display())).color(OK)),
-                        Some(Err(e)) => ui.label(RichText::new(e).color(ERR)),
-                        None => ui.label(""),
-                    };
-                    let login = if cmd == "codex" { "codex login" } else { "claude" };
-                    ui.label(caption(format!("Installez l'outil, puis lancez « {login} » une fois dans un terminal pour vous connecter. L'application lui transmet le prompt système, les faits de l'entreprise et le sujet, puis valide le JSON comme avec l'API.")));
-                }
-                ui.add_space(6.0);
-                egui::Grid::new("claude_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    if self.cfg.claude.connection == Connection::Codex {
-                        ui.label("Modèle Codex");
-                        ui.add(input(&mut self.cfg.claude.codex_model).hint_text("vide = modèle par défaut de Codex"));
                     } else {
-                        ui.label("Modèle Claude");
-                        ui.add(input(&mut self.cfg.claude.model));
-                    }
-                    ui.end_row();
-                    if self.cfg.claude.connection == Connection::Api {
-                        ui.label("Effort");
-                        egui::ComboBox::from_id_salt("effort").selected_text(&self.cfg.claude.effort).show_ui(ui, |ui| {
-                            for e in ["low", "medium", "high", "xhigh", "max"] {
-                                ui.selectable_value(&mut self.cfg.claude.effort, e.to_owned(), e);
-                            }
-                        });
-                        ui.end_row();
+                        ui.add(egui::TextEdit::multiline(facts).desired_rows(8).desired_width(f32::INFINITY).margin(egui::Margin::same(10)));
+                        if ui.button("Rétablir les informations d’origine").clicked() {
+                            facts.clear();
+                        }
                     }
                 });
-                ui.label(caption("Aucun repli automatique vers un autre modèle : en cas de refus ou d'erreur, l'application l'affiche."));
+                if self.cfg.brand.system_prompt() != studio_core::claude::SYSTEM_PROMPT {
+                    ui.label("Les anciennes consignes personnalisées empêchent la création de scènes avec Claude Opus.");
+                    if ui.button("Rétablir les consignes d’origine").clicked() {
+                        self.cfg.brand.system_prompt.clear();
+                    }
+                }
             });
-            section(ui, "Voix ElevenLabs", |ui| {
-                ui.checkbox(&mut self.voice_test, "Voix de test hors ligne (aucun appel ElevenLabs)");
-                self.key_row(ui, 1, KeyKind::ElevenLabs);
-                egui::Grid::new("voice_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    ui.label("Identifiant de voix");
-                    ui.add(input(&mut self.cfg.elevenlabs.voice_id));
-                    ui.end_row();
-                    ui.label("Modèle");
-                    ui.add(input(&mut self.cfg.elevenlabs.model_id));
-                    ui.end_row();
-                });
-                ui.label(caption("Une voix existante et autorisée sur votre compte. L'application ne crée ni ne clone aucune voix."));
-                let can = self.keys[1] != KeySource::Missing && self.busy.is_none();
-                if ui.add_enabled(can, egui::Button::new("Lister mes voix (gratuit)")).clicked() {
-                    match secrets::get_key(KeyKind::ElevenLabs).and_then(|k| ElevenLabs::new(&self.cfg.elevenlabs, k)) {
-                        Ok(el) => self.spawn("Lecture des voix ElevenLabs…", ctx, move |tx, _| {
-                            let _ = tx.send(Msg::Voices(el.list_voices()));
-                        }),
-                        Err(e) => self.fail(e),
-                    }
-                }
-                for (id, name) in self.voices.clone() {
-                    if ui.selectable_label(self.cfg.elevenlabs.voice_id == id, format!("{name}  ·  {id}")).clicked() {
-                        self.cfg.elevenlabs.voice_id = id;
-                        self.voice_test = false;
-                    }
-                }
-                ui.add_space(6.0);
-                ui.label(RichText::new("Prononciations").strong());
+            section(ui, "Prononciations", |ui| {
                 let mut remove = None;
                 for (k, v) in &self.cfg.pronunciations {
                     ui.horizontal(|ui| {
@@ -2209,12 +2043,16 @@ impl eframe::App for App {
             )
             .show(ctx, |ui| {
                 self.error_banner(ui);
+                if self.screen != Screen::Guide {
+                    self.key_input.iter_mut().for_each(String::clear);
+                }
                 match self.screen {
                     Screen::Subject => self.subject_screen(ui, ctx),
                     Screen::Storyboard => self.storyboard_screen(ui, ctx),
                     Screen::Generation => self.generation_screen(ui, ctx),
                     Screen::Preview => self.preview_screen(ui, ctx),
                     Screen::Settings => self.settings_screen(ui, ctx),
+                    Screen::Guide => self.guide_screen(ui, ctx),
                 }
             });
     }

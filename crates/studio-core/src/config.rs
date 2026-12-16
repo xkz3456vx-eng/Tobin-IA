@@ -70,6 +70,8 @@ impl Default for ClaudeCfg {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ElevenCfg {
+    /// Keep the desktop app offline even with a saved voice ID.
+    pub offline: bool,
     /// ID of an existing voice the account is allowed to use. The app never creates or clones voices.
     pub voice_id: String,
     pub model_id: String,
@@ -81,6 +83,7 @@ pub struct ElevenCfg {
 impl Default for ElevenCfg {
     fn default() -> Self {
         Self {
+            offline: false,
             voice_id: String::new(),
             model_id: "eleven_multilingual_v2".into(),
             output_format: "mp3_44100_128".into(),

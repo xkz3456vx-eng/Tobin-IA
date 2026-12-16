@@ -40,7 +40,7 @@ Prérequis communs : Rust stable (https://rustup.rs, `rustup default stable`) et
 | Fedora | `sudo dnf install ffmpeg-free` (ou `ffmpeg` via RPM Fusion) | `sudo dnf install dbus-devel pkgconf` |
 | Arch | `sudo pacman -S ffmpeg` | `sudo pacman -S dbus` |
 
-Vérifier : `ffmpeg -version` et `ffprobe -version`. Si FFmpeg est installé ailleurs, indiquez son chemin dans **Réglages → Vidéo et chemins**.
+Vérifier : `ffmpeg -version` et `ffprobe -version`. Si FFmpeg est installé ailleurs, indiquez son chemin dans **Réglages → Vidéo et dossiers**.
 
 ```bash
 cargo build --release
@@ -56,13 +56,15 @@ cargo run --release -p studio-app              # interface
 ./target/release/tobin-studio demo --format 16:9 --out out/demo_16x9.mp4
 ```
 
-### Interface
+### Prendre en main le studio
 
-- **1 Sujet** : votre sujet, des documents texte facultatifs (glisser-déposer), le format et la durée. « Générer le storyboard » appelle Claude Opus. « Charger la démo hors ligne » ne coûte rien.
-- **2 Storyboard** : vignettes des scènes, modification de chaque scène (panneau de droite), réordonner, dupliquer, supprimer. « Demander au réalisateur » renvoie **une seule scène** à Claude. Une modification peut être annulée.
-- **3 Génération** : étapes, image en cours, journal, annulation (aucun fichier partiel). « Reprendre » repart du cache : les voix déjà générées ne sont jamais redemandées.
-- **4 Aperçu et export** : image du MP4 à n'importe quel instant, ouverture dans le lecteur du système, couverture PNG, chemin du `.srt`, consommation (jetons Claude, caractères ElevenLabs).
-- **Réglages** : clés, modèle Opus, voix ElevenLabs (liste de vos voix), prononciations, chemins FFmpeg, sous-titres incrustés.
+- **Essayer la démo** ouvre un exemple avec trois scènes et des enregistrements fournis. Cliquez sur **Ouvrir les 3 scènes**, puis sur **Créer la vidéo hors ligne**. Aucun compte n’est nécessaire. Les textes modifiés restent silencieux hors ligne.
+- **Créer ma vidéo** permet de décrire un sujet, de joindre des documents texte et de choisir le format et la durée. Le studio vous laisse relire les scènes avant de créer la vidéo.
+- **Guide** reste disponible dans la barre latérale. Ouvrez **Premiers pas**, **Écrire le scénario** ou **Choisir la voix**. Les options avancées restent repliées.
+- **Scènes** permet de corriger les textes et de choisir les décors, les expressions et les mouvements. Une demande de réécriture à Claude peut être facturée.
+- **Aperçu et export** donne accès à la vidéo, à ses sous-titres et à la couverture. Les détails techniques et la consommation sont regroupés sous les actions.
+
+Au clavier, utilisez Tab et Maj + Tab pour déplacer le focus, puis Entrée ou Espace pour activer une commande. Agrandissez ou réduisez l’interface avec Ctrl et les touches + ou − (Commande sur Mac). Ctrl + 0 rétablit la taille initiale.
 
 ### Ligne de commande
 
@@ -89,11 +91,11 @@ tobin-studio planche --out out/personnage.png                              # tou
 | Texte sur la tenue | inscription sur la tenue du personnage (la taille s'adapte aux noms longs) |
 | Logo (SVG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; glisser un fichier `.svg` sur la fenêtre Réglages suffit |
 | Faits autorisés pour l'IA | seuls faits que l'IA peut affirmer sur l'entreprise |
-| Prompt système | consignes envoyées à chaque appel (Claude API, Claude Code ou Codex) |
+| Consignes du scénario | le studio utilise les consignes d’origine. Pour une ancienne configuration personnalisée, cliquez sur « Rétablir les consignes d’origine ». |
 | Couleur principale et d'accent | thème de l'interface, pastilles de texte, accessoires, décors et mot en cours des sous-titres |
 | Tenue (veste, bandes, pantalon, chaussures) | couleurs de la tenue du personnage |
 
-Un texte vide reprend la version d'origine. Le prompt système d'origine nomme Tobin IA et OCC MIND : pour une autre entreprise, cliquez sur « Personnaliser » et adaptez-le. Le visage du personnage reste le même ; « Rétablir les couleurs Tobin IA » revient à la charte d'origine. Les couleurs sont refusées si elles ne sont pas au format `#RRGGBB`.
+Un texte vide reprend la version d’origine. Personnalisez les faits de marque dans « Informations sur l’entreprise pour le scénario ». Le visage du personnage reste le même ; « Rétablir les couleurs Tobin IA » revient à la charte d'origine. Les couleurs sont refusées si elles ne sont pas au format `#RRGGBB`.
 
 ### Créer son propre personnage ou sa mascotte
 
@@ -105,22 +107,22 @@ Un texte vide reprend la version d'origine. Le prompt système d'origine nomme T
 
 La fiche est vérifiée avant usage : options connues seulement (coiffure `none`/`short`/`long`, barbe `none`/`moustache`/`short`), couleurs `#RRGGBB`, texte de 24 caractères au plus. Le personnage reste un dessin animé par le logiciel (poses, expressions, synchronisation des lèvres) : aucune image n'est générée par l'application. « Rétablir le personnage Tobin IA » revient au personnage d'origine.
 
-## Connexion à l'IA : clé API, Claude Code ou Codex
+## Choisir le scénario et la voix
 
-Trois possibilités, au choix dans **Réglages → Connexion à l'IA** (ou `claude.connection` dans `config.toml`) :
+Dans **Guide → Écrire le scénario**, choisissez un accès à Claude Opus.
 
-- **Clé API Anthropic** (`connection = "api"`) : facturation à l'usage sur la console Anthropic.
-- **Claude Code** (`connection = "claude_code"`) : l'application lance la commande `claude -p` et utilise **la connexion de Claude Code**, par exemple votre abonnement Claude, sans clé API. Installez Claude Code, lancez `claude` une fois dans un terminal pour vous connecter, puis choisissez cette option. L'application transmet le même prompt système (`--system-prompt-file`), le même modèle Opus (`--model`), désactive tous les outils (`--tools ""`) et envoie le sujet sur l'entrée standard. Si la commande n'est pas trouvée automatiquement, indiquez son chemin (bouton « Détecter »).
+- **Clé personnelle Anthropic**. Ouvrez la console Anthropic depuis le guide, créez une clé dans « API Keys » puis collez-la dans le champ masqué et cliquez sur **Enregistrer la clé**. Chaque demande peut être facturée à l’usage.
+- **Claude Code**. Installez le programme et connectez-vous une première fois avec la commande `claude`. Cliquez sur **Rechercher Claude Code**. La détection confirme la présence du programme. L’accès à Opus dépend de votre compte.
 
-- **Codex** (`connection = "codex"`) : l'application lance `codex exec` et utilise la connexion de Codex (par exemple un abonnement ChatGPT). Le prompt système est passé comme instructions du modèle (`model_instructions_file`), le sujet sur l'entrée standard, dans un dossier vide et un bac à sable en lecture seule. Modèle : `codex_model` (vide = celui de Codex). Lancez `codex login` une fois avant.
+Codex est un outil d’OpenAI. L’interface demande de choisir un accès Claude si une ancienne configuration sélectionne Codex. Elle n’envoie pas la demande à un autre modèle. L’ancienne connexion Codex reste présente dans le client en ligne de commande.
 
-Dans tous les cas : mêmes validations du JSON, mêmes corrections (deux au plus), aucun repli vers un autre modèle. La CLI suit le même réglage : `tobin-studio generate …` utilise la connexion choisie.
+Dans **Guide → Choisir la voix**, le mode hors ligne est gratuit. Pour faire lire un texte personnalisé, choisissez **Avec une voix de mon compte ElevenLabs**, enregistrez votre clé, puis cliquez sur **Afficher mes voix** et choisissez une voix autorisée dans la liste. La narration utilise les crédits ElevenLabs. **Enregistrer et revenir** conserve les préférences pour la prochaine ouverture. Lancer la démo active toujours le mode hors ligne.
 
 ## Clés API
 
 Jamais dans le code ni dans `config.toml`. Deux possibilités :
 
-- **Réglages → Clés API → Enregistrer dans le trousseau** (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service Linux) ;
+- **Guide → Écrire le scénario ou Choisir la voix → Enregistrer la clé** (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service Linux) ;
 - ou les variables d'environnement `ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY`, qui ont priorité.
 
 La clé Anthropic est une clé de l'API Claude (console Anthropic), distincte d'un abonnement claude.ai.
@@ -180,5 +182,5 @@ Publication ou planification sur les réseaux, création de comptes, création o
 ## Passation
 
 - Code : `crates/studio-core` (modèle, validation, Claude, ElevenLabs, cache), `crates/studio-render` (rig, scènes, FFmpeg), `crates/studio-app` (interface et CLI).
-- À modifier sans toucher au code : `prompts/systeme-video.md`, `tobin_facts.md`, `config.toml`.
+- Les faits de marque et les réglages sont personnalisables. Conserver `prompts/systeme-video.md` à l’identique.
 - Démo hors ligne : `examples/demo/` (narration de test régénérable avec `examples/demo/make_fixtures.sh`, qui nécessite espeak-ng).

@@ -29,12 +29,13 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 ## Ce qui est fait (vérifié sous Linux)
 
 - Démo hors ligne de 16,6 s (9:16 et 16:9), contrôlée par FFprobe (dimensions, codecs, durée ±0,2 s), SRT exporté.
-- Interface refaite (charte Tobin IA) : Sujet → Storyboard (relecture/modif d'une scène) → Génération → Aperçu/export → Réglages.
-- Connexion à l'IA au choix : clé API, **Claude Code** (`claude -p`, sans outils, sans MCP), ou **Codex** (`codex exec`, sandbox lecture seule, dossier vide). Proxy HTTPS de l'environnement et certificats système gérés.
-- **Marque blanche** : nom, produit, texte de tenue, logo SVG, faits de marque, prompt système, 6 couleurs (interface + vidéo + tenue). Défauts = Tobin IA (`#0040FF`, `#00D4FF`…).
+- Accueil avec sélecteur « Essayer la démo » / « Créer ma vidéo » et vignettes locales. Guide en trois onglets, choix de l’accès Claude et de la voix, commandes de scène en français. Les détails techniques restent repliés.
+- Dans l’interface, scénario par Claude Opus via clé Anthropic ou Claude Code. Les anciennes configurations Codex ou avec consignes modifiées demandent une correction explicite. Le client et la CLI conservent leurs possibilités historiques, y compris Codex. Ne pas les utiliser pour écrire le scénario avec un autre modèle.
+- Voix hors ligne mémorisable même si une voix ElevenLabs est configurée. Seule la démo dispose d’enregistrements fournis. Les nouveaux textes restent silencieux hors ligne.
+- **Marque blanche** : nom, produit, texte de tenue, logo SVG, faits de marque et six couleurs. Le guide permet de revenir aux consignes d’origine depuis les réglages de marque.
 - **Personnage/mascotte personnalisable** : prompt à copier vers ChatGPT/Gemini (`prompts/personnage.md`), fiche JSON collée puis validée (peau, coiffure, barbe, lunettes, couleurs, texte de tenue ≤ 24 car.).
 - Audit de sécurité (relecture des 6 unités + second contrôle) : 2 constats confirmés et corrigés (FFmpeg Windows épinglé 8.1 + SHA-256 ; aperçu hors du dossier temporaire partagé) + durcissements (fichiers temporaires exclusifs ; logo SVG sans accès aux fichiers locaux, test de non-régression).
-- 39 tests passent, `cargo fmt` et `clippy -D warnings` propres (Linux et cible Windows).
+- Linux, avant les changements d’interface, les 39 tests passaient. Après les changements, 42 tests réussis, dont 3 sur les choix du guide, 1 contrôle visuel facultatif ignoré. Formatage, Clippy avec avertissements interdits et compilation release réussis. Vérification graphique de l’accueil, du guide, de Tab, Entrée et du zoom, puis export hors ligne de 16,6 s en 1080 × 1920. Restent le lecteur d’écran et les vérifications sur macOS et Windows pour cette version.
 - Paquet Windows natif construit par cross-compilation (`packaging/windows/build-zip.sh`, FFmpeg inclus).
 
 ## Ce qui n'est PAS vérifié ou reste à faire
@@ -42,7 +43,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 1. **Mac jamais compilé ni lancé** : `packaging/macos/build-dmg.sh` (app universelle arm64+x86_64, FFmpeg épinglé par SHA-256, icns, signature ad hoc, hdiutil) doit être exécuté sur un vrai Mac. L'app n'est pas signée : au premier lancement, Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
 2. **Windows jamais lancé sur un vrai PC.**
 3. **CI GitHub Actions** : tous les workflows échouent au démarrage car le compte GitHub est verrouillé pour un problème de facturation (« account is locked due to a billing issue »). À débloquer par l'utilisateur (github.com/settings/billing). Une fois débloqué : relancer la CI et vérifier les artefacts `.dmg`, `.zip` Windows, archive Linux.
-4. **Parcours réel jamais exécuté** : appels réels à Claude (API, Claude Code, Codex) et à ElevenLabs. Le test ElevenLabs doit être fait par l'utilisateur avec sa clé (Réglages → Voix ElevenLabs → Lister mes voix, décocher « Voix de test »). Il faut aussi un `voice_id` et valider à l'écoute la prononciation de « Tobin IA ».
+4. **Parcours réel jamais exécuté** : appels réels à Claude (API, Claude Code, Codex) et à ElevenLabs. Le test ElevenLabs doit être fait par l'utilisateur avec sa clé (Guide → Choisir la voix → Avec une voix de mon compte ElevenLabs → Afficher mes voix). Il faut aussi un `voice_id` et valider à l'écoute la prononciation de « Tobin IA ».
 5. **Audit de sécurité partiel** : seule la version réduite a tourné. Restent la passe transversale, la recherche de variantes, la vérification d'atteignabilité des 9 alertes de dépendances (7 « non maintenu », 2 risques de blocage dans `quick-xml` 0.30 via accessibilité Linux `accesskit_unix`), et ces pistes ouvertes : limites de taille/profondeur/nombre de scènes d'un storyboard avant parsing et rendu ; `Event::Frames` avec `total == 0` (division dans `main.rs`) ; échappement `esc()` de tous les champs texte ; validation de l'alignement audio lu depuis le cache disque ; panique possible dans `ui.rs` (`Msg::Scene` indexe `sb.scenes[i]` si des scènes sont supprimées pendant une requête).
 6. Personnage limité à un humain (pas d'animal ni de robot).
 7. Dépendance Linux à l'exécution : `libxkbcommon-x11-0`. FFmpeg doit être installé séparément sous Linux (inclus dans les paquets Mac et Windows).
