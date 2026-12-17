@@ -7,7 +7,7 @@ Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
-L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube, Instagram, Facebook et TikTok, en **lecture seule**, pour afficher vos statistiques.
+L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube, Instagram, Facebook, TikTok et X, en **lecture seule**, pour afficher vos statistiques.
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
@@ -172,7 +172,13 @@ Le studio affiche les abonnés, les vues du contenu, les interactions et les vis
 
 Le studio relève les abonnés, les j’aime reçus, le nombre de vidéos et les vues des 20 dernières vidéos à chaque actualisation. Le mode Sandbox suffit pour vos propres comptes. Pour vos clients, TikTok doit valider l’application.
 
-La connexion directe de X n’est pas encore disponible : utilisez son export CSV.
+**X en direct (lecture seule, payant à l’usage)** :
+1. Sur console.x.com, créez une application OAuth 2.0 de type « Native App ». Elle n’a pas de secret.
+2. Déclarez exactement l’adresse `http://127.0.0.1:8765/callback`. Le port est modifiable dans le studio.
+3. Achetez des crédits et fixez une limite de dépense.
+4. Collez l’ID client, cochez l’acceptation des coûts, puis cliquez sur **Connecter X**. La connexion est gratuite.
+
+Chaque **Actualiser X** coûte environ 0,03 $, d’après la grille de X du 17/12/2026. Le studio relève alors les abonnés, le nombre de posts et les impressions des 20 derniers posts.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 

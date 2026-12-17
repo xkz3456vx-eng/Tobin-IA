@@ -17,6 +17,7 @@ pub mod tiktok;
 pub mod timeline;
 pub mod validate;
 pub mod voice;
+pub mod x;
 pub mod youtube;
 
 pub use error::{Result, StudioError};

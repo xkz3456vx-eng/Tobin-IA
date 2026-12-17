@@ -120,3 +120,11 @@ api_version = "v27.0"
 # et l'autorisation restent dans le trousseau (ou TIKTOK_CLIENT_SECRET).
 [tiktok]
 client_key = ""
+
+# Connecteur X (lecture seule). Application de type « Native App » (client public, sans secret).
+# Adresse de retour à déclarer chez X : http://127.0.0.1:8765/callback
+# L'API X est facturée à l'usage : environ 0,03 $ par actualisation. accept_costs doit être vrai.
+[x]
+client_id = ""
+port = 8765
+accept_costs = false

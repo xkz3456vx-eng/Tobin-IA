@@ -21,6 +21,8 @@ pub enum KeyKind {
     TikTokSecret,
     /// TikTok refresh token (rotated at each refresh).
     TikTok,
+    /// X refresh token (public client, no secret; rotated at each refresh).
+    X,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +44,7 @@ impl KeyKind {
             KeyKind::Facebook => "FACEBOOK_PAGE_TOKEN",
             KeyKind::TikTokSecret => "TIKTOK_CLIENT_SECRET",
             KeyKind::TikTok => "TIKTOK_REFRESH_TOKEN",
+            KeyKind::X => "X_REFRESH_TOKEN",
         }
     }
     pub fn label(self) -> &'static str {
@@ -55,6 +58,7 @@ impl KeyKind {
             KeyKind::Facebook => "Jeton de la Page Facebook",
             KeyKind::TikTokSecret => "Secret du client TikTok",
             KeyKind::TikTok => "Autorisation TikTok",
+            KeyKind::X => "Autorisation X",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -68,6 +72,7 @@ impl KeyKind {
             KeyKind::Facebook => "facebook_page_token",
             KeyKind::TikTokSecret => "tiktok_client_secret",
             KeyKind::TikTok => "tiktok_refresh_token",
+            KeyKind::X => "x_refresh_token",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

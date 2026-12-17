@@ -71,6 +71,10 @@ fn chart(ui: &mut egui::Ui, s: &Series, f: Option<&Forecast>) {
 
 impl App {
     pub(super) fn add_stats(&mut self, new: Vec<Series>, source: &str) {
+        if new.is_empty() {
+            self.status = format!("{source} connecté.");
+            return;
+        }
         let names: Vec<String> = new.iter().map(|s| s.metric.clone()).collect();
         for s in &new {
             self.forecasts.remove(&(s.platform, s.metric.clone()));
@@ -327,6 +331,106 @@ impl App {
         });
     }
 
+    fn x_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        use studio_core::x::COST_PER_REFRESH;
+        section(ui, "X : connexion directe (lecture seule, payante)", |ui| {
+            ui.label(caption(format!("Le studio relève les abonnés, le nombre de posts et les impressions des 20 derniers posts. L’API X est facturée à l’usage par X : {COST_PER_REFRESH} par actualisation, prélevés sur vos crédits X. La connexion elle-même est gratuite.")));
+            ui.collapsing("Préparer l’accès X (environ 10 minutes)", |ui| {
+                ui.label("1. Sur console.x.com, créez une application et activez OAuth 2.0 avec le type « Native App » (aucun secret).");
+                ui.label("2. Déclarez exactement cette adresse de retour, avec le même port que ci-dessous :");
+                ui.monospace(format!("http://127.0.0.1:{}/callback", self.cfg.x.port));
+                ui.label("3. Achetez des crédits et fixez une limite de dépense dans la console X.");
+                ui.label("4. Copiez l’identifiant du client OAuth 2.0 ci-dessous.");
+                ui.hyperlink_to("Ouvrir la console X", "https://console.x.com/");
+            });
+            let mut changed = false;
+            egui::Grid::new("x_grid")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
+                    ui.label("ID client");
+                    changed |= ui
+                        .add(input(&mut self.cfg.x.client_id).desired_width(320.0))
+                        .lost_focus();
+                    ui.end_row();
+                    ui.label("Port de retour");
+                    changed |= ui
+                        .add(egui::DragValue::new(&mut self.cfg.x.port).range(1024..=65535))
+                        .changed();
+                    ui.end_row();
+                });
+            changed |= ui
+                .checkbox(&mut self.cfg.x.accept_costs, format!("J’accepte que chaque actualisation soit facturée par X ({COST_PER_REFRESH})"))
+                .changed();
+            if changed {
+                if let Err(e) = self.cfg.save() {
+                    self.error = Some(e.to_string());
+                }
+            }
+            let connected = self.keys[9] != KeySource::Missing;
+            ui.label(caption(if connected {
+                "Compte connecté."
+            } else {
+                "Compte non connecté."
+            }));
+            let ready = self.busy.is_none() && !self.cfg.x.client_id.trim().is_empty();
+            let previous: Vec<Series> = self
+                .stats
+                .iter()
+                .filter(|s| s.platform == Platform::X)
+                .cloned()
+                .collect();
+            ui.horizontal_wrapped(|ui| {
+                if primary(
+                    ui,
+                    ready,
+                    if connected {
+                        "Reconnecter X"
+                    } else {
+                        "Connecter X"
+                    },
+                )
+                .on_hover_text("Ouvre la page de connexion X dans votre navigateur. Gratuit.")
+                .clicked()
+                {
+                    let x = self.cfg.x.clone();
+                    self.spawn(
+                        "Connexion à X dans le navigateur…",
+                        ctx,
+                        move |tx, cancel| {
+                            let r = x
+                                .connect(|url: &str| open_path(std::path::Path::new(url)), &cancel)
+                                .map(|()| Vec::new());
+                            let _ = tx.send(Msg::Social("X", r));
+                        },
+                    );
+                }
+                if ui
+                    .add_enabled(
+                        ready && connected && self.cfg.x.accept_costs,
+                        egui::Button::new(format!("Actualiser X ({COST_PER_REFRESH})")),
+                    )
+                    .clicked()
+                {
+                    let x = self.cfg.x.clone();
+                    self.spawn("Lecture des statistiques X…", ctx, move |tx, _| {
+                        let _ = tx.send(Msg::Social("X", x.fetch(&previous)));
+                    });
+                }
+                if connected
+                    && ui
+                        .add_enabled(self.busy.is_none(), egui::Button::new("Déconnecter"))
+                        .clicked()
+                {
+                    if let Err(e) = secrets::delete_key(KeyKind::X) {
+                        self.error = Some(e.to_string());
+                    }
+                    self.refresh_status();
+                }
+            });
+        });
+    }
+
     pub(super) fn stats_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let dropped = ctx.input(|i| {
             i.raw
@@ -364,6 +468,7 @@ impl App {
         self.instagram_section(ui, ctx);
         self.facebook_section(ui, ctx);
         self.tiktok_section(ui, ctx);
+        self.x_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
                 ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");

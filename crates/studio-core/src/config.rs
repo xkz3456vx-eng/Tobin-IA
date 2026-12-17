@@ -23,6 +23,8 @@ pub struct Config {
     pub facebook: crate::facebook::FacebookCfg,
     /// TikTok statistics connector (read-only).
     pub tiktok: crate::tiktok::TikTokCfg,
+    /// X statistics connector (read-only, billed per use by X).
+    pub x: crate::x::XCfg,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.
