@@ -17,6 +17,7 @@ pub(super) enum Icon {
     Play,
     Arrow,
     Lock,
+    Chart,
 }
 
 impl Icon {
@@ -39,6 +40,7 @@ impl Icon {
                 Self::Play => "M6 4Q6 3 7 3.5L20 11.5Q21 12 20 12.5L7 20.5Q6 21 6 20Z",
                 Self::Arrow => "M4 12H20 M14 6 20 12 14 18",
                 Self::Lock => "M5 10H19V21H5Z M8 10V7a4 4 0 1 1 8 0v3",
+                Self::Chart => "M3 3V21H21 M7 15 11 10 14 13 20 6",
             };
             let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="{path}" fill="none" stroke="white" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>"#);
             let (w,h,rgba) = rgba_icon(&svg, 64);

@@ -74,6 +74,14 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Ni l'assistant à « cerveau cognitif » ni le tableau de bord qui consommeront ces briques n'existent encore.
 - Tests : 53 réussis, 1 ignoré.
 
+## Tableau de bord des statistiques (17/12/2026, demande « Stats »)
+
+- `studio-core/src/stats.rs` lit les CSV exportés par les réseaux, sans OAuth ni connexion de compte. Il détecte le séparateur (`,`, `;` ou tabulation) et gère les guillemets, la virgule décimale française, les espaces de milliers et `%`. Il ignore le BOM et les lignes `sep=`. Une colonne est retenue si au moins 80 % de ses cellules sont numériques. Limites : 20 Mo et 100 000 lignes. Persistance dans `<data_dir>/stats.json` par écriture atomique. `merge` remplace un indicateur réimporté.
+- `studio-app/src/ui/stats.rs` ajoute l'écran Marketing → Statistiques. On y importe un fichier par chemin ou par glisser-déposer. Le graphique est dessiné directement par le painter egui, sans dépendance ajoutée. La prévision Timestral (7 pas) est calculée dans un thread via `spawn` et `Msg::Forecast`.
+- **Vérifié sous Xvfb** : import d'un CSV de type Meta (60 lignes, 2 indicateurs), puis prévision Timestral réelle affichée dans l'interface. Captures non versionnées. Il reste à essayer de vrais exports de chaque réseau : les formats varient, et les cellules sur plusieurs lignes ne sont pas gérées.
+- Connecteurs directs (OAuth, API) : non faits. Il faut une application développeur par réseau (Meta, Google, TikTok, X), et l'API X est payante. Ils contredisent aussi la règle « Aucune publication… ni OAuth », que l'utilisateur doit lever explicitement.
+- Tests : 55 réussis, 1 ignoré.
+
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
 Demandes de la réunion du 17/12/2026 et de l'utilisateur :

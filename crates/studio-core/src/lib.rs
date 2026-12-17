@@ -9,6 +9,7 @@ pub mod mistral;
 pub mod model;
 pub mod project;
 pub mod secrets;
+pub mod stats;
 pub mod text;
 pub mod timeline;
 pub mod validate;

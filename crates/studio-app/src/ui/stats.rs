@@ -1,0 +1,210 @@
+//! Tableau de bord des statistiques : exports CSV des réseaux et prévisions Timestral.
+use super::*;
+use studio_core::mistral::Forecast;
+use studio_core::stats::{self, Platform, Series};
+
+/// Prévision Timestral affichée pour chaque série (réseau, indicateur).
+pub(super) type Forecasts = HashMap<(Platform, String), Forecast>;
+
+const HORIZON: usize = 7;
+
+fn fmt(v: f64) -> String {
+    if v.fract().abs() < 1e-9 && v.abs() < 1e15 {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.2}").replace('.', ",")
+    }
+}
+
+/// Courbe des valeurs, prolongée par la prévision (médiane et bande 10–90 %).
+fn chart(ui: &mut egui::Ui, s: &Series, f: Option<&Forecast>) {
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 120.0), egui::Sense::hover());
+    let n = s.values.len() + f.map_or(0, |f| f.median.len());
+    let all = s
+        .values
+        .iter()
+        .chain(f.into_iter().flat_map(|f| f.low.iter().chain(&f.high)));
+    let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let span = if hi > lo { hi - lo } else { 1.0 };
+    let pt = |i: usize, v: f64| {
+        egui::pos2(
+            rect.left() + rect.width() * i as f32 / (n.max(2) - 1) as f32,
+            rect.bottom() - rect.height() * ((v - lo) / span) as f32,
+        )
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 8.0, NIGHT);
+    let line: Vec<_> = s
+        .values
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| pt(i, v))
+        .collect();
+    p.add(egui::Shape::line(line, Stroke::new(2.0_f32, light_blue())));
+    if let Some(f) = f {
+        let start = s.values.len() - 1;
+        let last = *s.values.last().unwrap_or(&0.0);
+        for (k, (l, h)) in f.low.iter().zip(&f.high).enumerate() {
+            p.line_segment(
+                [pt(start + k + 1, *l), pt(start + k + 1, *h)],
+                Stroke::new(6.0_f32, MINT.gamma_multiply(0.25)),
+            );
+        }
+        let fc: Vec<_> = std::iter::once(pt(start, last))
+            .chain(
+                f.median
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &v)| pt(start + k + 1, v)),
+            )
+            .collect();
+        p.add(egui::Shape::dashed_line(
+            &fc,
+            Stroke::new(2.0_f32, MINT),
+            6.0,
+            4.0,
+        ));
+    }
+    resp.on_hover_text(format!("Minimum {} · maximum {}", fmt(lo), fmt(hi)));
+}
+
+impl App {
+    fn import_stats(&mut self, path: &std::path::Path) {
+        let r = std::fs::read_to_string(path)
+            .map_err(StudioError::from)
+            .and_then(|t| stats::parse_csv(self.stats_platform, &t));
+        match r {
+            Ok(new) => {
+                let names: Vec<String> = new.iter().map(|s| s.metric.clone()).collect();
+                for s in &new {
+                    self.forecasts.remove(&(s.platform, s.metric.clone()));
+                }
+                stats::merge(&mut self.stats, new);
+                match stats::save(&self.data_dir, &self.stats) {
+                    Ok(()) => {
+                        self.status = format!(
+                            "{} : {} importé.",
+                            self.stats_platform.name(),
+                            names.join(", ")
+                        );
+                        self.stats_path.clear();
+                    }
+                    Err(e) => self.error = Some(e.to_string()),
+                }
+            }
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    pub(super) fn stats_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let dropped = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")))
+        });
+        if let Some(p) = dropped {
+            self.import_stats(&p);
+        }
+        section(ui, "Importer des statistiques", |ui| {
+            ui.label(caption("Exportez vos statistiques au format CSV depuis Meta Business Suite (Instagram, Facebook), YouTube Studio, TikTok Studio ou X Analytics. Choisissez le réseau, puis glissez le fichier ici ou indiquez son chemin. Rien n’est envoyé en ligne."));
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Réseau");
+                combo(
+                    ui,
+                    "stats_platform",
+                    &mut self.stats_platform,
+                    Platform::ALL,
+                    Platform::name,
+                );
+                ui.add(
+                    input(&mut self.stats_path)
+                        .hint_text("Chemin du fichier .csv")
+                        .desired_width(320.0),
+                );
+                let path = PathBuf::from(self.stats_path.trim());
+                if primary(ui, !self.stats_path.trim().is_empty(), "Importer").clicked() {
+                    self.import_stats(&path);
+                }
+            });
+        });
+        if self.stats.is_empty() {
+            card(ui, |ui| {
+                ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");
+            });
+            return;
+        }
+        let mut remove = None;
+        let mut forecast = None;
+        for &platform in Platform::ALL {
+            let list: Vec<(usize, &Series)> = self
+                .stats
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.platform == platform)
+                .collect();
+            if list.is_empty() {
+                continue;
+            }
+            section(ui, platform.name(), |ui| {
+                for (i, s) in list {
+                    let (first, last) = (s.values[0], *s.values.last().unwrap_or(&0.0));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&s.metric).strong());
+                        ui.label(caption(format!(
+                            "{} → {} · {} ({}{} sur {} relevés)",
+                            s.labels.first().map_or("", String::as_str),
+                            s.labels.last().map_or("", String::as_str),
+                            fmt(last),
+                            if last >= first { "+" } else { "" },
+                            fmt(last - first),
+                            s.values.len()
+                        )));
+                    });
+                    let f = self.forecasts.get(&(s.platform, s.metric.clone()));
+                    chart(ui, s, f);
+                    if let Some(f) = f {
+                        ui.label(caption(format!(
+                            "Prévision Timestral à {HORIZON} pas : {} (entre {} et {} dans 80 % des cas).",
+                            fmt(*f.median.last().unwrap_or(&0.0)),
+                            fmt(*f.low.last().unwrap_or(&0.0)),
+                            fmt(*f.high.last().unwrap_or(&0.0))
+                        )));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                self.busy.is_none() && s.values.len() >= 3,
+                                egui::Button::new("Prévoir avec Timestral"),
+                            )
+                            .on_hover_text("Calcul local sur cet ordinateur (Réglages → Mistral).")
+                            .clicked()
+                        {
+                            forecast = Some(i);
+                        }
+                        if ui.button("Retirer").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    ui.add_space(10.0);
+                }
+            });
+        }
+        if let Some(i) = forecast {
+            let (s, t) = (self.stats[i].clone(), self.cfg.timestral.clone());
+            self.spawn("Timestral calcule la prévision…", ctx, move |tx, _| {
+                let r = t.forecast(&s.values, HORIZON);
+                let _ = tx.send(Msg::Forecast(s.platform, s.metric, r));
+            });
+        }
+        if let Some(i) = remove {
+            let s = self.stats.remove(i);
+            self.forecasts.remove(&(s.platform, s.metric));
+            if let Err(e) = stats::save(&self.data_dir, &self.stats) {
+                self.error = Some(e.to_string());
+            }
+        }
+    }
+}

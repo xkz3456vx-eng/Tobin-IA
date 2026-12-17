@@ -144,6 +144,12 @@ Codex est un outil d’OpenAI. L’interface demande de choisir un accès Claude
 
 Dans **Guide → Paramètres voix**, le mode hors ligne est gratuit. Pour faire lire un texte personnalisé, choisissez **Avec une voix de mon compte ElevenLabs**, enregistrez votre clé, puis cliquez sur **Afficher mes voix** et choisissez une voix autorisée dans la liste. La narration utilise les crédits ElevenLabs. **Enregistrer et revenir** conserve les préférences pour la prochaine ouverture. Lancer la démo active toujours le mode hors ligne.
 
+## Statistiques (Marketing → Statistiques)
+
+Le tableau de bord lit les exports CSV de Meta Business Suite (Instagram et Facebook), YouTube Studio, TikTok Studio et X Analytics. Choisissez le réseau, puis glissez le fichier `.csv` dans la fenêtre ou indiquez son chemin. Chaque colonne de chiffres devient une courbe, avec la première et la dernière date, la dernière valeur et l’évolution sur la période. Le bouton **Prévoir avec Timestral** ajoute 7 pas de prévision : la médiane en pointillés et une bande couvrant 80 % des cas. Le calcul se fait en local (voir ci-dessous). Les données restent dans `stats.json`, dans le dossier de données de l’application. Un nouvel import du même indicateur remplace l’ancien.
+
+La connexion directe des comptes n’est pas encore disponible. Elle demande une application développeur validée par chaque réseau.
+
 ## Mistral : Voxtral et Timestral (facultatif)
 
 Dans **Réglages → Mistral** (désactivé par défaut) :

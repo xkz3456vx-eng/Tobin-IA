@@ -4,6 +4,7 @@ mod guide;
 mod home;
 mod labels;
 mod mistral;
+mod stats;
 mod wan;
 use design::{tabs, tool_title, Icon, MINT, VIOLET};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, TextureHandle, Vec2};
@@ -135,6 +136,7 @@ enum Screen {
     Preview,
     Settings,
     Guide,
+    Stats,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -176,6 +178,11 @@ enum Msg {
     Port(u16, bool),
     Finished(Result<Output>),
     Voices(Result<Vec<(String, String)>>),
+    Forecast(
+        studio_core::stats::Platform,
+        String,
+        Result<studio_core::mistral::Forecast>,
+    ),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -233,6 +240,11 @@ struct App {
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
+    // Statistics dashboard
+    stats: Vec<studio_core::stats::Series>,
+    stats_platform: studio_core::stats::Platform,
+    stats_path: String,
+    forecasts: stats::Forecasts,
 }
 
 fn texture(ctx: &egui::Context, name: &str, w: u32, h: u32, rgba: &[u8]) -> TextureHandle {
@@ -511,7 +523,12 @@ impl App {
             keys: [KeySource::Missing; 3],
             cli: None,
             marks,
+            stats: Vec::new(),
+            stats_platform: studio_core::stats::Platform::Instagram,
+            stats_path: String::new(),
+            forecasts: Default::default(),
         };
+        app.stats = studio_core::stats::load(&app.data_dir);
         app.refresh_status();
         app
     }
@@ -551,6 +568,19 @@ impl App {
 
     fn handle(&mut self, msg: Msg, ctx: &egui::Context) {
         match msg {
+            Msg::Forecast(platform, metric, r) => {
+                self.busy = None;
+                match r {
+                    Ok(f) => {
+                        self.status = format!(
+                            "Prévision Timestral prête : {} · {metric}.",
+                            platform.name()
+                        );
+                        self.forecasts.insert((platform, metric), f);
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
             Msg::Port(port, open) => {
                 self.busy = None;
                 if open {
@@ -845,6 +875,17 @@ impl App {
             "Aperçu et export",
             self.last_output.is_some(),
         );
+        ui.add_space(18.0);
+        ui.horizontal(|ui| {
+            ui.add_space(9.0);
+            ui.label(
+                RichText::new("MARKETING")
+                    .font(title_font(11.5))
+                    .color(MUTED),
+            );
+        });
+        ui.add_space(4.0);
+        self.nav(ui, Screen::Stats, Icon::Chart, "Statistiques", true);
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             self.nav(ui, Screen::Settings, Icon::Settings, "Réglages", true);
             self.nav(ui, Screen::Guide, Icon::Guide, "Guide", true);
@@ -926,6 +967,7 @@ impl App {
                 Screen::Preview => "Aperçu et export",
                 Screen::Settings => "Réglages",
                 Screen::Guide => "Guide de démarrage",
+                Screen::Stats => "Statistiques",
             };
             let project = self.project.storyboard.as_ref();
             let name = if self.project.wan {
@@ -2282,6 +2324,7 @@ impl eframe::App for App {
                     Screen::Preview => self.preview_screen(ui, ctx),
                     Screen::Settings => self.settings_screen(ui, ctx),
                     Screen::Guide => self.guide_screen(ui, ctx),
+                    Screen::Stats => self.stats_screen(ui, ctx),
                 }
             });
     }
