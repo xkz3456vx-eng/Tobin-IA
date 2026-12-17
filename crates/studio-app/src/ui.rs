@@ -2326,7 +2326,10 @@ impl App {
             ui.add_space(8.0);
             ui.label(caption("Autre méthode : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Copier le prompt pour ChatGPT ou Gemini").clicked() {
+                if ui
+                    .button("Copier le prompt pour ChatGPT ou Gemini")
+                    .clicked()
+                {
                     ctx.copy_text(studio_core::CHARACTER_PROMPT.to_owned());
                     self.status = "Prompt copié : collez-le dans ChatGPT ou Gemini.".into();
                 }
