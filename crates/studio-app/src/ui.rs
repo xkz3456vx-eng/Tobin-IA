@@ -2015,14 +2015,18 @@ impl App {
     }
 
     fn settings_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let dropped_svg = ctx.input(|i| {
+        let dropped_logo = ctx.input(|i| {
             i.raw
                 .dropped_files
                 .iter()
                 .filter_map(|f| f.path.clone())
-                .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")))
+                .find(|p| {
+                    p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                        ["svg", "png", "jpg", "jpeg"].contains(&e.to_ascii_lowercase().as_str())
+                    })
+                })
         });
-        if let Some(p) = dropped_svg {
+        if let Some(p) = dropped_logo {
             self.settings_tab = SettingsTab::Brand;
             self.cfg.brand.logo_svg = p.display().to_string();
         }
@@ -2158,7 +2162,7 @@ impl App {
                             .desired_width(360.0),
                     );
                     ui.end_row();
-                    ui.label("Logo (fichier SVG)");
+                    ui.label("Logo (SVG, PNG ou JPEG)");
                     ui.horizontal(|ui| {
                         ui.add(
                             input(&mut self.cfg.brand.logo_svg)
@@ -2169,7 +2173,7 @@ impl App {
                     });
                     ui.end_row();
                 });
-            ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Logo, texte et couleurs s'appliquent à l'enregistrement."));
+            ui.label(caption("Glissez un fichier SVG, PNG ou JPEG sur la fenêtre pour le choisir comme logo. Un PNG à fond transparent donne le meilleur rendu. Logo, texte et couleurs s'appliquent à l'enregistrement."));
             ui.add_space(6.0);
             ui.label(RichText::new("Couleurs et tenue").strong());
             egui::Grid::new("colours_grid")

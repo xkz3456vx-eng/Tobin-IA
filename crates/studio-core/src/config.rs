@@ -149,7 +149,7 @@ pub struct Brand {
     pub product_name: String,
     /// Text printed on the character's uniform.
     pub uniform_text: String,
-    /// Path of an SVG logo; empty = bundled logo.
+    /// Path of the logo (SVG, PNG or JPEG); empty = bundled logo. Field name kept for old configs.
     pub logo_svg: String,
     /// Facts the AI may use about the company; empty = bundled `tobin_facts.md`.
     pub facts: String,
@@ -205,21 +205,70 @@ impl Brand {
         }
     }
 
-    /// Logo SVG source (custom file or bundled logo).
+    /// Logo as an SVG document (custom file or bundled logo). A PNG or JPEG is wrapped in an SVG
+    /// that embeds it as a `data:` image.
     pub fn logo(&self) -> Result<String> {
+        Ok(self.logo_parts()?.0)
+    }
+
+    /// `data:` URI for an `<image>` element. A PNG or JPEG is referenced directly: resvg does not
+    /// load images inside a nested SVG image, so the wrapper would draw nothing there.
+    pub fn logo_href(&self) -> Result<String> {
+        use base64::Engine;
+        let (svg, raster) = self.logo_parts()?;
+        Ok(raster.unwrap_or_else(|| {
+            format!(
+                "data:image/svg+xml;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(svg)
+            )
+        }))
+    }
+
+    /// The SVG document, and for a PNG or JPEG the raster `data:` URI.
+    fn logo_parts(&self) -> Result<(String, Option<String>)> {
+        use base64::Engine;
         if self.logo_svg.trim().is_empty() {
-            return Ok(crate::DEFAULT_LOGO_SVG.to_owned());
+            return Ok((crate::DEFAULT_LOGO_SVG.to_owned(), None));
         }
-        let text = std::fs::read_to_string(self.logo_svg.trim()).map_err(|e| {
+        let bytes = std::fs::read(self.logo_svg.trim()).map_err(|e| {
             StudioError::Config(format!("logo « {} » illisible : {e}", self.logo_svg))
         })?;
+        if bytes.len() > 10 * 1024 * 1024 {
+            return Err(StudioError::Config(
+                "Logo trop volumineux (10 Mo au plus).".into(),
+            ));
+        }
+        // The file type comes from its signature, not from its extension.
+        let mime = match bytes.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+            [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+            _ => None,
+        };
+        if let Some(mime) = mime {
+            let size = imagesize::blob_size(&bytes).map_err(|e| {
+                StudioError::Config(format!(
+                    "logo « {} » : image illisible ({e}).",
+                    self.logo_svg
+                ))
+            })?;
+            let (w, h) = (size.width.max(1), size.height.max(1));
+            let href = format!(
+                "data:{mime};base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(&bytes)
+            );
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><image width="{w}" height="{h}" href="{href}"/></svg>"#
+            );
+            return Ok((svg, Some(href)));
+        }
+        let text = String::from_utf8(bytes).unwrap_or_default();
         if !text.contains("<svg") {
             return Err(StudioError::Config(format!(
-                "« {} » n'est pas un fichier SVG.",
+                "« {} » n'est ni un SVG, ni un PNG, ni un JPEG.",
                 self.logo_svg
             )));
         }
-        Ok(text)
+        Ok((text, None))
     }
 }
 

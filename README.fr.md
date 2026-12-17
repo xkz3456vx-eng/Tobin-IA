@@ -115,7 +115,7 @@ tobin-studio planche --out out/personnage.png                              # tou
 | Nom de l'entreprise | barre latérale |
 | Nom du logiciel | titre de la fenêtre |
 | Texte sur la tenue | inscription sur la tenue du personnage (la taille s'adapte aux noms longs) |
-| Logo (SVG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; glisser un fichier `.svg` sur la fenêtre Réglages suffit |
+| Logo (SVG, PNG ou JPEG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; il suffit de glisser le fichier sur la fenêtre Réglages. Un PNG à fond transparent donne le meilleur rendu, et la taille est limitée à 10 Mo. |
 | Faits autorisés pour l'IA | seuls faits que l'IA peut affirmer sur l'entreprise |
 | Consignes du scénario | le studio utilise les consignes d’origine. Pour une ancienne configuration personnalisée, cliquez sur « Rétablir les consignes d’origine ». |
 | Couleur principale et d'accent | thème de l'interface, pastilles de texte, accessoires, décors et mot en cours des sous-titres |

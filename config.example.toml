@@ -23,7 +23,7 @@ base_url = "https://api.anthropic.com"
 company_name = "Tobin IA"
 product_name = "Tobin IA Vidéo Studio"
 uniform_text = "Tobin IA"         # texte sur la tenue du personnage
-logo_svg = ""                     # chemin d'un logo SVG ; vide = logo d'origine
+logo_svg = ""                     # chemin d'un logo SVG, PNG ou JPEG ; vide = logo d'origine
 facts = ""                        # faits autorisés pour l'IA ; vide = tobin_facts.md
 system_prompt = ""                # prompt système ; vide = prompts/systeme-video.md
 color_primary = "#0040FF"         # couleur principale : boutons, pastilles, accessoires, décors

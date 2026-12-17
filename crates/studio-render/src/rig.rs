@@ -277,7 +277,8 @@ impl Marks {
                     ..l.clone()
                 }
             },
-            ..Self::new(&brand.uniform_text, &brand.logo()?)
+            logo_href: brand.logo_href()?,
+            ..Self::new(&brand.uniform_text, "")
         })
     }
 }

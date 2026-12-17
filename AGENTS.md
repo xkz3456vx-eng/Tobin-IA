@@ -177,6 +177,20 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Piège de test noté : `let r = &m.requests.lock().unwrap()[0];` garde le verrou du serveur simulé jusqu'à la fin de la fonction, et une seconde requête reste alors bloquée. Il faut faire `.clone()` à la place.
 - Tests : 71 réussis, 1 ignoré (dont le test WAV du micro).
 
+## Logo PNG ou JPEG (17/12/2026, demande « Import du logo »)
+
+- `Brand::logo_parts` (config.rs) reconnaît le type par la **signature du fichier** (`\x89PNG` ou `FF D8 FF`), sans se fier à l'extension. La taille est limitée à 10 Mo et les dimensions viennent de `imagesize` 0.13, déjà présent dans l'arbre via resvg. Un fichier qui n'est ni SVG, ni PNG, ni JPEG est refusé avec un message.
+  - `Brand::logo()` renvoie un SVG qui enveloppe l'image (`viewBox` aux dimensions réelles), utilisé pour les aperçus.
+  - `Brand::logo_href()` renvoie **directement** l'URI `data:image/png|jpeg` pour les vidéos. resvg ne charge pas d'image à l'intérieur d'une image SVG imbriquée : l'enveloppe ne dessinerait rien dans le badge, le filigrane ni la tenue. Un test l'a révélé avant que ce soit visible.
+  - `Marks::from_brand` utilise `logo_href()`. Tous les rendus passent par `marks.logo_href`.
+- Sécurité inchangée : le résolveur de `raster.rs` refuse toujours tout chemin de fichier (test `external_image_links_are_ignored`). Seules les images intégrées en `data:` sont dessinées.
+- Le champ de configuration garde le nom `logo_svg`, pour rester compatible avec les configurations existantes. L'interface accepte le glisser-déposer de `.svg`, `.png`, `.jpg` et `.jpeg`.
+- Vérifié :
+  - test `imported_png_logo_is_drawn_through_the_safe_resolver` : un PNG rouge est dessiné via `Marks` et `logo_document`, et un faux fichier est refusé ;
+  - **démo 9:16 rendue avec un logo PNG 400×200** : le logo apparaît dans le badge, le filigrane et sur la tenue (image extraite par FFmpeg).
+- PDF : non pris en charge. Il faudrait une nouvelle dépendance de rendu PDF, ce que l'utilisateur doit valider.
+- Tests : 72 réussis, 1 ignoré.
+
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
 Demandes de la réunion du 17/12/2026 et de l'utilisateur :
@@ -201,7 +215,7 @@ Faits vérifiés le 17/12/2026 :
 - **Voxtral 3** n'est disponible que par API. En local : Mini 3B (environ 9,5 Go GPU) et Realtime 4B (16 Go ou plus), sous licence Apache 2.0. Voxtral TTS 4B est sous licence CC BY-NC, donc non commercial. Fonctionnement sur MacBook Air M4 16 Go non vérifié.
 
 Ce qui reste compatible avec les règles et peut être fait sans arbitrage :
-- import d'un logo PNG ou JPEG en URI `data:` dans l'`<image>` existante ;
+- ~~import d'un logo PNG ou JPEG~~ : **fait le 17/12/2026**, voir la section « Logo PNG ou JPEG » ;
 - guide avec un prompt de logo à copier, sur le modèle de `prompts/personnage.md`.
 
 À préciser : le PDF demande une nouvelle dépendance, et le « plafond de 2 révisions » doit être défini (garde-fou dans l'outil, ou mention dans le devis client ?).

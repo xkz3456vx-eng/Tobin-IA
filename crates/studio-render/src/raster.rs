@@ -74,4 +74,26 @@ mod tests {
         assert!(rgba.iter().all(|&b| b == 0), "a file on disk was drawn");
         let _ = std::fs::remove_file(png);
     }
+
+    #[test]
+    fn imported_png_logo_is_drawn_through_the_safe_resolver() {
+        let png = std::env::temp_dir().join(format!("tobin-logo-{}.png", std::process::id()));
+        let mut p = super::tiny_skia::Pixmap::new(8, 4).unwrap();
+        p.fill(super::tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+        p.save_png(&png).unwrap();
+        let brand = studio_core::config::Brand {
+            logo_svg: png.display().to_string(),
+            ..Default::default()
+        };
+        let svg = brand.logo().unwrap();
+        assert!(svg.contains(r#"viewBox="0 0 8 4""#) && svg.contains("data:image/png;base64,"));
+        let marks = crate::rig::Marks::from_brand(&brand).unwrap();
+        let doc = crate::scene::logo_document(&marks.logo_href, 64);
+        let rgba = super::render(&doc, 64, 64).unwrap();
+        let centre = &rgba[(32 * 64 + 32) * 4..][..4];
+        assert_eq!(centre, [255, 0, 0, 255], "the imported logo was not drawn");
+        std::fs::write(&png, b"not an image").unwrap();
+        assert!(brand.logo().is_err(), "neither SVG, PNG nor JPEG");
+        let _ = std::fs::remove_file(png);
+    }
 }
