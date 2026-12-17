@@ -14,6 +14,7 @@ pub mod text;
 pub mod timeline;
 pub mod validate;
 pub mod voice;
+pub mod youtube;
 
 pub use error::{Result, StudioError};
 

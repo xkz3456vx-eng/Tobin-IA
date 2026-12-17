@@ -6,13 +6,13 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
 
 ## Règles non négociables (demandées par l'utilisateur)
 
-- **Aucune publication** : ni comptes sociaux, ni OAuth, ni planification, ni envoi de fichier. L'app n'envoie rien après l'export.
+- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
-- **Clés** : uniquement trousseau système ou variables `ANTHROPIC_API_KEY` / `ELEVENLABS_API_KEY`. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
+- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET` et `YOUTUBE_REFRESH_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
 - Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
@@ -81,6 +81,17 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - **Vérifié sous Xvfb** : import d'un CSV de type Meta (60 lignes, 2 indicateurs), puis prévision Timestral réelle affichée dans l'interface. Captures non versionnées. Il reste à essayer de vrais exports de chaque réseau : les formats varient, et les cellules sur plusieurs lignes ne sont pas gérées.
 - Connecteurs directs (OAuth, API) : non faits. Il faut une application développeur par réseau (Meta, Google, TikTok, X), et l'API X est payante. Ils contredisent aussi la règle « Aucune publication… ni OAuth », que l'utilisateur doit lever explicitement.
 - Tests : 55 réussis, 1 ignoré.
+
+## Connecteur YouTube Analytics (17/12/2026, demande « Connecteur YouTube »)
+
+- `studio-core/src/youtube.rs` implémente OAuth 2.0 pour application de bureau, conforme à la doc Google consultée le 17/12/2026. Le serveur d'écoute sur `127.0.0.1` choisit un port libre et ne sert qu'une seule redirection, avec un délai de 5 minutes et l'annulation prise en charge.
+  - PKCE S256 (`getrandom`) et vérification du `state`.
+  - Portées en lecture seule : `yt-analytics.readonly` et `youtube.readonly`, cette dernière étant désormais exigée par `reports.query`.
+  - Le secret du client et le jeton de rafraîchissement restent dans le trousseau. Les messages d'erreur passent par `redact`.
+- Données récupérées : `reports.query` avec `ids=channel==MINE`, `dimensions=day`, et les indicateurs vues, minutes regardées, abonnés gagnés, abonnés perdus et j'aime sur 90 jours. Elles sont converties en `stats::Series` et fusionnées dans `stats.json`. Dépendances directes ajoutées : `getrandom` 0.2 et `url` 2, déjà présentes dans l'arbre.
+- L'interface ajoute une section dans Statistiques : guide Google Cloud, ID client (stocké dans la config, car ce n'est pas un secret), secret enregistré dans le trousseau, boutons Connecter, Actualiser et Déconnecter. Le navigateur est ouvert par `open_path`.
+- Tests sur serveurs simulés, avec un « navigateur » simulé qui suit la redirection : PKCE, échange du code, rafraîchissement, requête de rapport, `invalid_grant` expliqué sans divulguer le secret, `state` refusé, dates calculées sans chrono. **Aucun appel réel à Google** : il faut un client OAuth créé par l'utilisateur. L'ouverture du navigateur n'a pas été testée, car le conteneur n'en a pas.
+- Tests : 58 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 

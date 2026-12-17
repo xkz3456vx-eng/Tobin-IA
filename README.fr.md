@@ -7,7 +7,7 @@ Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
-L'application **ne publie rien** : pas de compte social, pas d'OAuth, pas de planification. Vous publiez vous-même le MP4.
+L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seule exception : la connexion facultative à YouTube, en **lecture seule**, pour afficher vos statistiques.
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
@@ -148,7 +148,9 @@ Dans **Guide → Paramètres voix**, le mode hors ligne est gratuit. Pour faire 
 
 Le tableau de bord lit les exports CSV de Meta Business Suite (Instagram et Facebook), YouTube Studio, TikTok Studio et X Analytics. Choisissez le réseau, puis glissez le fichier `.csv` dans la fenêtre ou indiquez son chemin. Chaque colonne de chiffres devient une courbe, avec la première et la dernière date, la dernière valeur et l’évolution sur la période. Le bouton **Prévoir avec Timestral** ajoute 7 pas de prévision : la médiane en pointillés et une bande couvrant 80 % des cas. Le calcul se fait en local (voir ci-dessous). Les données restent dans `stats.json`, dans le dossier de données de l’application. Un nouvel import du même indicateur remplace l’ancien.
 
-La connexion directe des comptes n’est pas encore disponible. Elle demande une application développeur validée par chaque réseau.
+**YouTube en direct (lecture seule, gratuit)** : préparez une fois votre accès dans la console Google Cloud. Le guide intégré détaille les étapes : activer YouTube Analytics API et YouTube Data API v3, configurer l’écran de consentement en mode test, puis créer un ID client de type « Application de bureau ». Collez l’ID client, enregistrez le secret dans le trousseau, puis cliquez sur **Connecter YouTube**. Le navigateur ouvre la page de connexion Google, et les 90 derniers jours s’affichent : vues, minutes regardées, abonnés gagnés et perdus, j’aime. L’autorisation reste dans le trousseau. **Déconnecter** la supprime.
+
+La connexion directe d’Instagram, Facebook, TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 

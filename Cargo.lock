@@ -3752,6 +3752,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "directories",
+ "getrandom 0.2.17",
  "jsonschema",
  "keyring",
  "secrecy",
@@ -3761,6 +3762,7 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 0.8.23",
  "ureq",
+ "url",
 ]
 
 [[package]]

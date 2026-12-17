@@ -9,6 +9,10 @@ pub enum KeyKind {
     Anthropic,
     ElevenLabs,
     Mistral,
+    /// Secret of the user's Google OAuth client (YouTube connector).
+    GoogleClientSecret,
+    /// YouTube refresh token obtained at sign-in (never typed by the user).
+    YouTube,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +28,8 @@ impl KeyKind {
             KeyKind::Anthropic => "ANTHROPIC_API_KEY",
             KeyKind::ElevenLabs => "ELEVENLABS_API_KEY",
             KeyKind::Mistral => "MISTRAL_API_KEY",
+            KeyKind::GoogleClientSecret => "GOOGLE_CLIENT_SECRET",
+            KeyKind::YouTube => "YOUTUBE_REFRESH_TOKEN",
         }
     }
     pub fn label(self) -> &'static str {
@@ -31,6 +37,8 @@ impl KeyKind {
             KeyKind::Anthropic => "Claude (Anthropic)",
             KeyKind::ElevenLabs => "ElevenLabs",
             KeyKind::Mistral => "Mistral (Voxtral)",
+            KeyKind::GoogleClientSecret => "Secret du client OAuth Google",
+            KeyKind::YouTube => "Autorisation YouTube",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -38,6 +46,8 @@ impl KeyKind {
             KeyKind::Anthropic => "anthropic_api_key",
             KeyKind::ElevenLabs => "elevenlabs_api_key",
             KeyKind::Mistral => "mistral_api_key",
+            KeyKind::GoogleClientSecret => "google_client_secret",
+            KeyKind::YouTube => "youtube_refresh_token",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

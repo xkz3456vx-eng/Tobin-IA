@@ -13,6 +13,8 @@ jsonschema = { version = "0.28", default-features = false }
 ureq = { version = "2", features = ["json", "native-certs"] }
 base64 = "0.22"
 sha2 = "0.10"
+getrandom = "0.2"
+url = "2"
 secrecy = "0.10"
 directories = "6"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

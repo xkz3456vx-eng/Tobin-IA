@@ -15,6 +15,8 @@ pub struct Config {
     pub voxtral: crate::mistral::Voxtral,
     /// Timestral: local time-series forecasts.
     pub timestral: crate::mistral::Timestral,
+    /// YouTube Analytics connector (read-only).
+    pub youtube: crate::youtube::YouTubeCfg,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.

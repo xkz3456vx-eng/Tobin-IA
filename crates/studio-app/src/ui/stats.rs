@@ -70,31 +70,115 @@ fn chart(ui: &mut egui::Ui, s: &Series, f: Option<&Forecast>) {
 }
 
 impl App {
+    pub(super) fn add_stats(&mut self, new: Vec<Series>, source: &str) {
+        let names: Vec<String> = new.iter().map(|s| s.metric.clone()).collect();
+        for s in &new {
+            self.forecasts.remove(&(s.platform, s.metric.clone()));
+        }
+        stats::merge(&mut self.stats, new);
+        match stats::save(&self.data_dir, &self.stats) {
+            Ok(()) => self.status = format!("{source} : {} mis à jour.", names.join(", ")),
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
     fn import_stats(&mut self, path: &std::path::Path) {
         let r = std::fs::read_to_string(path)
             .map_err(StudioError::from)
             .and_then(|t| stats::parse_csv(self.stats_platform, &t));
         match r {
             Ok(new) => {
-                let names: Vec<String> = new.iter().map(|s| s.metric.clone()).collect();
-                for s in &new {
-                    self.forecasts.remove(&(s.platform, s.metric.clone()));
-                }
-                stats::merge(&mut self.stats, new);
-                match stats::save(&self.data_dir, &self.stats) {
-                    Ok(()) => {
-                        self.status = format!(
-                            "{} : {} importé.",
-                            self.stats_platform.name(),
-                            names.join(", ")
-                        );
-                        self.stats_path.clear();
-                    }
-                    Err(e) => self.error = Some(e.to_string()),
-                }
+                self.add_stats(new, self.stats_platform.name());
+                self.stats_path.clear();
             }
             Err(e) => self.error = Some(e.to_string()),
         }
+    }
+
+    fn youtube_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        section(ui, "YouTube : connexion directe (lecture seule)", |ui| {
+            ui.label(caption("Le studio lit les statistiques de votre chaîne sans rien publier. Une seule préparation est nécessaire dans la console Google Cloud :"));
+            ui.collapsing("Préparer l’accès Google (environ 10 minutes, gratuit)", |ui| {
+                ui.label("1. Créez un projet, puis activez « YouTube Analytics API » et « YouTube Data API v3 ».");
+                ui.label("2. Dans « Écran de consentement OAuth », choisissez « Externe » et ajoutez votre adresse comme utilisateur test.");
+                ui.label("3. Dans « Identifiants », créez un « ID client OAuth » de type « Application de bureau ».");
+                ui.label("4. Copiez l’ID client ci-dessous et enregistrez le secret du client dans le trousseau.");
+                ui.hyperlink_to("Ouvrir la console Google Cloud", "https://console.cloud.google.com/apis/credentials");
+            });
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("ID client");
+                if ui
+                    .add(
+                        input(&mut self.cfg.youtube.client_id)
+                            .hint_text("…apps.googleusercontent.com")
+                            .desired_width(380.0),
+                    )
+                    .labelled_by(label.id)
+                    .lost_focus()
+                {
+                    if let Err(e) = self.cfg.save() {
+                        self.error = Some(e.to_string());
+                    }
+                }
+            });
+            self.key_row(ui, 3, KeyKind::GoogleClientSecret);
+            let connected = self.keys[4] != KeySource::Missing;
+            ui.label(caption(if connected {
+                "Chaîne connectée."
+            } else {
+                "Chaîne non connectée."
+            }));
+            let ready = self.busy.is_none()
+                && !self.cfg.youtube.client_id.trim().is_empty()
+                && self.keys[3] != KeySource::Missing;
+            ui.horizontal_wrapped(|ui| {
+                if primary(
+                    ui,
+                    ready,
+                    if connected {
+                        "Reconnecter YouTube"
+                    } else {
+                        "Connecter YouTube"
+                    },
+                )
+                .on_hover_text("Ouvre la page de connexion Google dans votre navigateur.")
+                .clicked()
+                {
+                    let yt = self.cfg.youtube.clone();
+                    self.spawn(
+                        "Connexion à YouTube dans le navigateur…",
+                        ctx,
+                        move |tx, cancel| {
+                            let open = |url: &str| open_path(std::path::Path::new(url));
+                            let r = yt.connect(open, &cancel).and_then(|()| yt.fetch(90));
+                            let _ = tx.send(Msg::YouTube(r));
+                        },
+                    );
+                }
+                if ui
+                    .add_enabled(
+                        ready && connected,
+                        egui::Button::new("Actualiser (90 derniers jours)"),
+                    )
+                    .clicked()
+                {
+                    let yt = self.cfg.youtube.clone();
+                    self.spawn("Lecture des statistiques YouTube…", ctx, move |tx, _| {
+                        let _ = tx.send(Msg::YouTube(yt.fetch(90)));
+                    });
+                }
+                if connected
+                    && ui
+                        .add_enabled(self.busy.is_none(), egui::Button::new("Déconnecter"))
+                        .clicked()
+                {
+                    if let Err(e) = secrets::delete_key(KeyKind::YouTube) {
+                        self.error = Some(e.to_string());
+                    }
+                    self.refresh_status();
+                }
+            });
+        });
     }
 
     pub(super) fn stats_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -130,6 +214,7 @@ impl App {
                 }
             });
         });
+        self.youtube_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
                 ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");

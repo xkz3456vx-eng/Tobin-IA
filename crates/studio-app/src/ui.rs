@@ -183,6 +183,7 @@ enum Msg {
         String,
         Result<studio_core::mistral::Forecast>,
     ),
+    YouTube(Result<Vec<studio_core::stats::Series>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -227,7 +228,7 @@ struct App {
     preview: Option<TextureHandle>,
     last_output: Option<Output>,
     // Settings
-    key_input: [String; 3],
+    key_input: [String; 5],
     voices: Vec<(String, String)>,
     narrator: Narrator,
     new_pron: (String, String),
@@ -236,7 +237,7 @@ struct App {
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
-    keys: [KeySource; 3],
+    keys: [KeySource; 5],
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
@@ -520,7 +521,7 @@ impl App {
             character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
-            keys: [KeySource::Missing; 3],
+            keys: [KeySource::Missing; 5],
             cli: None,
             marks,
             stats: Vec::new(),
@@ -578,6 +579,14 @@ impl App {
                         );
                         self.forecasts.insert((platform, metric), f);
                     }
+                    Err(e) => self.fail(e),
+                }
+            }
+            Msg::YouTube(r) => {
+                self.busy = None;
+                self.refresh_status();
+                match r {
+                    Ok(new) => self.add_stats(new, "YouTube"),
                     Err(e) => self.fail(e),
                 }
             }
@@ -789,6 +798,8 @@ impl App {
             secrets::key_source(KeyKind::Anthropic),
             secrets::key_source(KeyKind::ElevenLabs),
             secrets::key_source(KeyKind::Mistral),
+            secrets::key_source(KeyKind::GoogleClientSecret),
+            secrets::key_source(KeyKind::YouTube),
         ];
         let c = &self.cfg.claude;
         self.cli = match c.connection {

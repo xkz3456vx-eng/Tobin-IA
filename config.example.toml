@@ -99,3 +99,9 @@ python = ""
 model = "mistralai/Timestral-28M"
 offline = false
 timeout_s = 600
+
+# Connecteur YouTube Analytics (lecture seule, gratuit, quota Google).
+# Identifiant d'un client OAuth « Application de bureau » créé dans la console Google Cloud.
+# Le secret du client et l'autorisation restent dans le trousseau (ou GOOGLE_CLIENT_SECRET).
+[youtube]
+client_id = ""
