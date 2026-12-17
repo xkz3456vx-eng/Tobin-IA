@@ -95,6 +95,8 @@ impl Voice {
             std::fs::read(&align_path)
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
+                // A damaged cache file must not reach code that indexes by character.
+                .filter(Alignment::is_consistent)
         };
         if path.exists() {
             return Ok(SceneAudio {
@@ -214,6 +216,25 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_str(&m.requests.lock().unwrap()[0].body).unwrap();
         assert_eq!(body["next_text"].as_str().unwrap(), sb.scenes[1].narration);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn damaged_cached_alignment_is_ignored() {
+        let dir = std::env::temp_dir().join(format!("tobin-align-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        demo::install_audio(&dir).unwrap();
+        let sb = demo::storyboard();
+        let key = Voice::Test.cache_key(
+            &clean_narration(&sb.scenes[0].narration, &BTreeMap::new()),
+            sb.scenes[0].style_voix,
+        );
+        let bad = r#"{"characters":["a","b"],"character_start_times_seconds":[0.0],"character_end_times_seconds":[0.1,0.2]}"#;
+        std::fs::write(dir.join(format!("{key}.json")), bad).unwrap();
+        let a = Voice::Test
+            .scene_audio(&dir, &sb, 0, &BTreeMap::new())
+            .unwrap();
+        assert!(a.alignment.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

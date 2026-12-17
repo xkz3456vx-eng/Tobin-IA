@@ -2,7 +2,7 @@
 
 Application de bureau Rust (eframe/egui, interface en français). Le parcours 2D transforme un sujet en animation avec scènes modifiables (MP4 H.264/AAC, 9:16 ou 16:9, avec SRT). Sur demande explicite de l’utilisateur, un deuxième parcours produit un plan Wan 2.2 à partir d’une description saisie directement. L’utilisateur publie lui-même.
 
-Branche de travail : `claude/trusting-einstein-b7dfiy`. Langue : français pour l'interface, la doc et les messages à l'utilisateur.
+Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admiring-allen-shw01i` (session Claude du 17/12/2026, partie de 37850d1). Langue : français pour l'interface, la doc et les messages à l'utilisateur.
 
 ## Règles non négociables (demandées par l'utilisateur)
 
@@ -45,6 +45,53 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Sous Linux après la refonte et les connecteurs, 48 tests réussis et le test facultatif de rendu réussi séparément. Captures vérifiées avec eframe sur affichage virtuel Linux pour l’accueil, le sujet 2D, les scènes, les réglages, les paramètres voix et les deux écrans Wan. Formatage, Clippy avec avertissements interdits et compilation release réussis. Version précédente vérifiée au clavier (Tab, Entrée et zoom). Restent le lecteur d’écran et les vérifications sur macOS et Windows pour cette version.
 - Paquet Windows natif construit par cross-compilation (`packaging/windows/build-zip.sh`, FFmpeg inclus).
 
+## Session du 17/12/2026 (Claude, sous Linux, aucun Mac disponible)
+
+- Dépôt contrôlé : HEAD 37850d1, arbre propre, `trusting-einstein` et `admiring-allen` identiques au départ. Aucun .dmg présent dans le conteneur, donc **aucun test macOS**.
+- Prérequis de compilation Linux : `libdbus-1-dev` et `pkg-config` (sinon `libdbus-sys` échoue).
+- `cargo fmt --check` OK, `cargo clippy --workspace --release -D warnings` OK, `cargo test --workspace --release` : **49 réussis, 1 ignoré**.
+- Démo CLI hors ligne 9:16 (1080×1920) et 16:9 (1920×1080) : H.264 + AAC, 16,55 s selon FFprobe, SRT produit.
+- Scripts de paquet : `bash -n` OK pour `build-dmg.sh`, `fetch-static.sh` et `build-zip.sh`, `finder-layout.py` compile. Shellcheck n'était pas disponible.
+- Sécurité, deux constats **confirmés et corrigés** :
+  1. `ui.rs` : le menu Actions reste actif pendant une requête au réalisateur. Supprimer ou déplacer une scène faisait paniquer `sb.scenes[i]` ou écrasait une autre scène. La requête emporte maintenant la scène d'origine, et la réponse n'est appliquée que si la scène est inchangée. Sinon, un message est affiché.
+  2. `voice.rs` : l'alignement relu depuis le cache disque n'était pas filtré par `is_consistent()`, et un JSON incohérent faisait paniquer `text::words()`. Le filtre est ajouté et couvert par le test `damaged_cached_alignment_is_ignored`.
+- Pistes examinées sans faille confirmée :
+  - `Event::Frames` avec `total == 0` : aucun événement n'est émis quand `total == 0`, la piste est donc inatteignable.
+  - `esc()` échappe `& < > "`, et tous les attributs sont entre guillemets doubles.
+  - Le schéma impose `#RRGGBB` aux couleurs, et le logo est une URI `data:` base64.
+  - Limites du storyboard : schéma ≤ 40 scènes, champs bornés, profondeur serde_json ≤ 128. La taille brute d'un fichier passé à la CLI n'est pas limitée, mais il s'agit d'un fichier local.
+  - `project.json` est relu sans `validate_storyboard` : faible gravité, à traiter sur demande.
+  - `quick-xml` 0.30 n'est atteint que sous Linux, par `accesskit_unix` → `atspi` → `zbus-lockstep`.
+
+## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
+
+Demandes de la réunion du 17/12/2026 et de l'utilisateur :
+- logo importé en PNG, JPEG, SVG ou PDF, ou généré à partir d'un prompt ;
+- étape d'image avant la vidéo ;
+- plafond de deux révisions ;
+- vidéos réalisées avec Wan 2.2 ;
+- trois vidéos pour l'artisan de Blagnac (menuiserie et volets, serrurerie, mise en situation), avec sous-titres et adresse ;
+- renommage en Tobin AI Marketing, avec un module « content manager » : tableau de bord des statistiques Instagram, Facebook, X, TikTok et YouTube, connexion des comptes et publication ;
+- assistant à « cerveau cognitif » avec mémoire et LLM au choix, ouvert ou fermé ;
+- Timestral pour l'analyse, par API ou en local ;
+- Voxtral pour parler à l'assistant.
+
+**Contradictions avec les règles ci-dessus, que l'utilisateur doit trancher avant d'écrire du code :**
+1. La connexion des comptes, OAuth et la publication contredisent « Aucune publication ».
+2. Le choix libre du LLM contredit « Claude Opus uniquement ». Compromis proposé : Opus reste exclusif pour le scénario, et un autre modèle ne sert qu'à l'assistant et à l'analyse.
+3. La génération de logo par un modèle contredit « Aucun autre générateur » et « pas de génération d'images ».
+4. Voxtral TTS 3 propose le clonage de voix, ce qui contredit « aucun clonage ». Utiliser seulement la transcription (STT) pour parler à l'assistant ne pose pas ce problème.
+
+Faits vérifiés le 17/12/2026 :
+- **Timestral** est une famille de modèles de *prévision de séries temporelles* (5M à 209M, licence MIT modifiée, exécutable sur CPU en Python et PyTorch). Elle ne fait pas d'analyse de données générale. Sources : mistral.ai/news/timestral et github.com/mistralai/timestral.
+- **Voxtral 3** n'est disponible que par API. En local : Mini 3B (environ 9,5 Go GPU) et Realtime 4B (16 Go ou plus), sous licence Apache 2.0. Voxtral TTS 4B est sous licence CC BY-NC, donc non commercial. Fonctionnement sur MacBook Air M4 16 Go non vérifié.
+
+Ce qui reste compatible avec les règles et peut être fait sans arbitrage :
+- import d'un logo PNG ou JPEG en URI `data:` dans l'`<image>` existante ;
+- guide avec un prompt de logo à copier, sur le modèle de `prompts/personnage.md`.
+
+À préciser : le PDF demande une nouvelle dépendance, et le « plafond de 2 révisions » doit être défini (garde-fou dans l'outil, ou mention dans le devis client ?).
+
 ## Ce qui n'est PAS vérifié ou reste à faire
 
 1. **Aucun lancement sur un vrai Mac**. Tester le disque de compilation croisée dans le Finder sur Apple Silicon et Intel, contrôler avec `codesign --verify --deep --strict` et essayer la démo hors ligne depuis Applications. La signature ad hoc ne vaut ni identité Developer ID ni notarisation. Exécuter également `packaging/macos/build-dmg.sh` sur macOS pour valider la chaîne native avec hdiutil.
@@ -52,7 +99,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 3. **CI GitHub Actions** : tous les workflows échouent au démarrage car le compte GitHub est verrouillé pour un problème de facturation (« account is locked due to a billing issue »). À débloquer par l'utilisateur (github.com/settings/billing). Une fois débloqué : relancer la CI et vérifier les artefacts `.dmg`, `.zip` Windows, archive Linux.
 4. **Parcours réel jamais exécuté** : appels réels à Claude (API, Claude Code, Codex) et à ElevenLabs. Le test ElevenLabs doit être fait par l'utilisateur avec sa clé (Guide → Paramètres voix → Avec une voix de mon compte ElevenLabs → Afficher mes voix). Il faut aussi un `voice_id` et valider à l'écoute la prononciation de « Tobin IA ».
    Le serveur vocal réel reste à choisir et à essayer. Ne pas annoncer une compatibilité générale avec les logiciels nommés VoiceStudio. Il reste à exécuter le graphe Wan avec ComfyUI et ses modèles sur une machine adaptée. La vérification du port seul ne valide aucun modèle.
-5. **Audit de sécurité partiel** : seule la version réduite a tourné. Restent la passe transversale, la recherche de variantes, la vérification d'atteignabilité des 9 alertes de dépendances (7 « non maintenu », 2 risques de blocage dans `quick-xml` 0.30 via accessibilité Linux `accesskit_unix`), et ces pistes ouvertes : limites de taille/profondeur/nombre de scènes d'un storyboard avant parsing et rendu ; `Event::Frames` avec `total == 0` (division dans `main.rs`) ; échappement `esc()` de tous les champs texte ; validation de l'alignement audio lu depuis le cache disque ; panique possible dans `ui.rs` (`Msg::Scene` indexe `sb.scenes[i]` si des scènes sont supprimées pendant une requête).
+5. **Audit de sécurité partiel** : les pistes ouvertes ont été traitées le 17/12/2026 (voir plus haut). Restent la passe transversale, la recherche de variantes et l'examen des 7 alertes « non maintenu ». `quick-xml` 0.30 ne concerne que Linux. Il reste à confirmer si son usage via `zbus-lockstep` intervient à la compilation ou à l'exécution.
 6. Personnage limité à un humain (pas d'animal ni de robot).
 7. Dépendance Linux à l'exécution : `libxkbcommon-x11-0`. FFmpeg doit être installé séparément sous Linux (inclus dans les paquets Mac et Windows).
 

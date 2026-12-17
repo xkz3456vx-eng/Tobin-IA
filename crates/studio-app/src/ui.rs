@@ -168,7 +168,8 @@ impl Narrator {
 
 enum Msg {
     Storyboard(Result<(Storyboard, Usage)>),
-    Scene(usize, Result<(Scene, Usage)>),
+    /// Index, scene as it was when the request left, and Claude's answer.
+    Scene(usize, Box<Scene>, Result<(Scene, Usage)>),
     Pipeline(Event),
     Port(u16, bool),
     Finished(Result<Output>),
@@ -577,15 +578,28 @@ impl App {
                     Err(e) => self.fail(e),
                 }
             }
-            Msg::Scene(i, r) => {
+            Msg::Scene(i, original, r) => {
                 self.busy = None;
                 match r {
                     Ok((scene, usage)) => {
                         self.project.add_usage(usage);
-                        if let Some(sb) = self.project.storyboard.as_mut() {
-                            self.project.undo.push((i, sb.scenes[i].clone()));
-                            sb.scenes[i] = scene;
-                        }
+                        let slot = self
+                            .project
+                            .storyboard
+                            .as_mut()
+                            .and_then(|sb| sb.scenes.get_mut(i))
+                            .filter(|s| **s == *original);
+                        // The scene list may have changed while Claude was answering.
+                        let Some(slot) = slot else {
+                            self.save();
+                            self.status = format!(
+                                "Réponse du réalisateur ignorée : la scène {} a été modifiée, déplacée ou supprimée pendant la demande.",
+                                i + 1
+                            );
+                            return;
+                        };
+                        let old = std::mem::replace(slot, scene);
+                        self.project.undo.push((i, old));
                         self.save();
                         self.status = format!("Scène {} modifiée par le réalisateur.", i + 1);
                     }
@@ -724,8 +738,15 @@ impl App {
             Ok(c) => c,
             Err(e) => return self.fail(e),
         };
+        let Some(original) = sb.scenes.get(i).cloned().map(Box::new) else {
+            return;
+        };
         self.spawn("Claude modifie la scène…", ctx, move |tx, _| {
-            let _ = tx.send(Msg::Scene(i, claude.modify_scene(&sb, i, &demand)));
+            let _ = tx.send(Msg::Scene(
+                i,
+                original,
+                claude.modify_scene(&sb, i, &demand),
+            ));
         });
     }
 
