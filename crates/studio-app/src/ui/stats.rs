@@ -464,16 +464,11 @@ impl App {
                 }
             });
         });
-        self.youtube_section(ui, ctx);
-        self.instagram_section(ui, ctx);
-        self.facebook_section(ui, ctx);
-        self.tiktok_section(ui, ctx);
-        self.x_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
-                ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");
+                ui.label("Aucune statistique pour l’instant. Importez un export CSV ou connectez un réseau ci-dessous.");
             });
-            return;
+            ui.add_space(14.0);
         }
         let mut remove = None;
         let mut forecast = None;
@@ -545,5 +540,13 @@ impl App {
                 self.error = Some(e.to_string());
             }
         }
+        // Account connections come after the figures: they are set up once, read every day.
+        title(ui, "Connecter les réseaux", 21.0);
+        ui.add_space(8.0);
+        self.youtube_section(ui, ctx);
+        self.instagram_section(ui, ctx);
+        self.facebook_section(ui, ctx);
+        self.tiktok_section(ui, ctx);
+        self.x_section(ui, ctx);
     }
 }

@@ -2341,7 +2341,11 @@ impl eframe::App for App {
                     Screen::Preview => self.preview_screen(ui, ctx),
                     Screen::Settings => self.settings_screen(ui, ctx),
                     Screen::Guide => self.guide_screen(ui, ctx),
-                    Screen::Stats => self.stats_screen(ui, ctx),
+                    Screen::Stats => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("stats")
+                            .show(ui, |ui| self.stats_screen(ui, ctx));
+                    }
                 }
             });
     }

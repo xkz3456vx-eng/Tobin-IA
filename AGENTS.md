@@ -143,6 +143,10 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - Les erreurs 402 (crédits épuisés) et 429 (limite atteinte) sont expliquées.
 - Tests : client public sans `client_secret`, PKCE, rotation du jeton, relevés, refus sans acceptation des coûts, 402 expliqué sans divulguer le jeton. **Aucun appel réel à X**, qui serait payant.
 - Tests : 66 réussis, 1 ignoré.
+- Écran Statistiques, contrôlé par capture sous Xvfb le 17/12/2026 :
+  - **Bogue corrigé** : l'écran n'avait pas de défilement, si bien que la fin du contenu était coupée avec les cinq sections. Il est maintenant enveloppé dans une `ScrollArea`.
+  - Ordre revu : import, puis les chiffres, puis « Connecter les réseaux ».
+  - Les cinq sections et la case de coûts X ont été vérifiées visuellement.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
