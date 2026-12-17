@@ -6,13 +6,13 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
 
 ## Règles non négociables (demandées par l'utilisateur)
 
-- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
+- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
-- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET` et `YOUTUBE_REFRESH_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
+- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` et `INSTAGRAM_ACCESS_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
 - Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
@@ -92,6 +92,20 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - L'interface ajoute une section dans Statistiques : guide Google Cloud, ID client (stocké dans la config, car ce n'est pas un secret), secret enregistré dans le trousseau, boutons Connecter, Actualiser et Déconnecter. Le navigateur est ouvert par `open_path`.
 - Tests sur serveurs simulés, avec un « navigateur » simulé qui suit la redirection : PKCE, échange du code, rafraîchissement, requête de rapport, `invalid_grant` expliqué sans divulguer le secret, `state` refusé, dates calculées sans chrono. **Aucun appel réel à Google** : il faut un client OAuth créé par l'utilisateur. L'ouverture du navigateur n'a pas été testée, car le conteneur n'en a pas.
 - Tests : 58 réussis, 1 ignoré.
+
+## Connecteur Instagram (17/12/2026, demande « Connecteur Instagram »)
+
+- `studio-core/src/instagram.rs` : Instagram API with Instagram Login (`graph.instagram.com`, version `v27.0` configurable et validée).
+  - **Aucun échange de code OAuth dans l'application**, parce que la doc Meta exige que l'échange qui utilise le secret de l'application se fasse côté serveur, et interdit de placer ce secret dans un logiciel installé.
+  - L'utilisateur colle le jeton de 60 jours généré dans le tableau de bord Meta (« Generate token »). Il est stocké dans le trousseau, puis renouvelé à chaque actualisation par `refresh_access_token?grant_type=ig_refresh_token`, qui ne demande pas le secret. Le nouveau jeton est réenregistré. Un refus de renouvellement (jeton de moins de 24 h) est ignoré.
+- Données : `/me?fields=user_id,username,followers_count` fournit un relevé quotidien des abonnés, ajouté à la série « Abonnés (relevés) », qui se construit au fil des actualisations. `/{user_id}/insights?metric=reach&period=day&metric_type=time_series` donne la couverture sur 30 jours.
+  - `reach` est le seul indicateur de compte encore disponible en série quotidienne. Les autres ne donnent qu'un total, et `impressions` est supprimé.
+  - `follower_count` est absent pour les comptes de moins de 100 abonnés.
+- Erreurs Meta : le code 190 (jeton expiré) et les codes 10 et 200 (permission manquante) sont expliqués. Le jeton est masqué partout, y compris dans les erreurs ureq qui contiennent l'URL.
+- Interface : section Instagram dans Statistiques, avec guide, jeton enregistré dans le trousseau et bouton Actualiser. `Msg::YouTube` devient `Msg::Social(source, …)`.
+- Tests : serveurs simulés pour le renouvellement, le compte, la couverture et l'erreur 190 masquée. **Aucun appel réel à Meta.**
+- Version commerciale multiclient : il faudra un petit serveur d'échange de jetons, qui garde le secret Meta, et l'Advanced Access obtenu après revue de l'application par Meta.
+- Tests : 60 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 

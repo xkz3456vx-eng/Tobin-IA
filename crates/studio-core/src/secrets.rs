@@ -13,6 +13,8 @@ pub enum KeyKind {
     GoogleClientSecret,
     /// YouTube refresh token obtained at sign-in (never typed by the user).
     YouTube,
+    /// 60-day Instagram token generated in the Meta App Dashboard (renewed automatically).
+    Instagram,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +32,7 @@ impl KeyKind {
             KeyKind::Mistral => "MISTRAL_API_KEY",
             KeyKind::GoogleClientSecret => "GOOGLE_CLIENT_SECRET",
             KeyKind::YouTube => "YOUTUBE_REFRESH_TOKEN",
+            KeyKind::Instagram => "INSTAGRAM_ACCESS_TOKEN",
         }
     }
     pub fn label(self) -> &'static str {
@@ -39,6 +42,7 @@ impl KeyKind {
             KeyKind::Mistral => "Mistral (Voxtral)",
             KeyKind::GoogleClientSecret => "Secret du client OAuth Google",
             KeyKind::YouTube => "Autorisation YouTube",
+            KeyKind::Instagram => "Jeton Instagram",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -48,6 +52,7 @@ impl KeyKind {
             KeyKind::Mistral => "mistral_api_key",
             KeyKind::GoogleClientSecret => "google_client_secret",
             KeyKind::YouTube => "youtube_refresh_token",
+            KeyKind::Instagram => "instagram_access_token",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

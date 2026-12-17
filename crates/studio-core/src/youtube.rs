@@ -56,7 +56,7 @@ fn random(n: usize) -> Result<String> {
 }
 
 /// `YYYY-MM-DD` for a number of days since 1970-01-01 (proleptic Gregorian calendar).
-fn date(days: i64) -> String {
+pub(crate) fn date(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -69,7 +69,7 @@ fn date(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-fn today() -> i64 {
+pub(crate) fn today() -> i64 {
     (SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

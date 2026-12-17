@@ -105,3 +105,8 @@ timeout_s = 600
 # Le secret du client et l'autorisation restent dans le trousseau (ou GOOGLE_CLIENT_SECRET).
 [youtube]
 client_id = ""
+
+# Connecteur Instagram (compte professionnel, lecture seule). Le jeton de 60 jours, généré dans
+# le tableau de bord Meta, reste dans le trousseau (ou INSTAGRAM_ACCESS_TOKEN).
+[instagram]
+api_version = "v27.0"

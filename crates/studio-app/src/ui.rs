@@ -183,7 +183,8 @@ enum Msg {
         String,
         Result<studio_core::mistral::Forecast>,
     ),
-    YouTube(Result<Vec<studio_core::stats::Series>>),
+    /// Network name and the series read from it.
+    Social(&'static str, Result<Vec<studio_core::stats::Series>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -228,7 +229,7 @@ struct App {
     preview: Option<TextureHandle>,
     last_output: Option<Output>,
     // Settings
-    key_input: [String; 5],
+    key_input: [String; 6],
     voices: Vec<(String, String)>,
     narrator: Narrator,
     new_pron: (String, String),
@@ -237,7 +238,7 @@ struct App {
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
-    keys: [KeySource; 5],
+    keys: [KeySource; 6],
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
@@ -521,7 +522,7 @@ impl App {
             character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
-            keys: [KeySource::Missing; 5],
+            keys: [KeySource::Missing; 6],
             cli: None,
             marks,
             stats: Vec::new(),
@@ -582,11 +583,11 @@ impl App {
                     Err(e) => self.fail(e),
                 }
             }
-            Msg::YouTube(r) => {
+            Msg::Social(source, r) => {
                 self.busy = None;
                 self.refresh_status();
                 match r {
-                    Ok(new) => self.add_stats(new, "YouTube"),
+                    Ok(new) => self.add_stats(new, source),
                     Err(e) => self.fail(e),
                 }
             }
@@ -800,6 +801,7 @@ impl App {
             secrets::key_source(KeyKind::Mistral),
             secrets::key_source(KeyKind::GoogleClientSecret),
             secrets::key_source(KeyKind::YouTube),
+            secrets::key_source(KeyKind::Instagram),
         ];
         let c = &self.cfg.claude;
         self.cli = match c.connection {

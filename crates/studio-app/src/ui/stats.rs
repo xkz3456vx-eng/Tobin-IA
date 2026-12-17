@@ -151,7 +151,7 @@ impl App {
                         move |tx, cancel| {
                             let open = |url: &str| open_path(std::path::Path::new(url));
                             let r = yt.connect(open, &cancel).and_then(|()| yt.fetch(90));
-                            let _ = tx.send(Msg::YouTube(r));
+                            let _ = tx.send(Msg::Social("YouTube", r));
                         },
                     );
                 }
@@ -164,7 +164,7 @@ impl App {
                 {
                     let yt = self.cfg.youtube.clone();
                     self.spawn("Lecture des statistiques YouTube…", ctx, move |tx, _| {
-                        let _ = tx.send(Msg::YouTube(yt.fetch(90)));
+                        let _ = tx.send(Msg::Social("YouTube", yt.fetch(90)));
                     });
                 }
                 if connected
@@ -178,6 +178,42 @@ impl App {
                     self.refresh_status();
                 }
             });
+        });
+    }
+
+    fn instagram_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        section(ui, "Instagram : connexion directe (lecture seule)", |ui| {
+            ui.label(caption("Pour un compte professionnel (entreprise ou créateur). Le studio lit le nombre d’abonnés et les comptes touchés sur 30 jours, sans rien publier."));
+            ui.collapsing("Obtenir le jeton Instagram (environ 10 minutes, gratuit)", |ui| {
+                ui.label("1. Sur developers.facebook.com, créez une application de type « Entreprise » et ajoutez le produit Instagram.");
+                ui.label("2. Ouvrez « Configuration de l’API avec la connexion professionnelle Instagram » et ajoutez votre compte.");
+                ui.label("3. Cliquez sur « Générer un jeton » à côté du compte et acceptez les autorisations de base et de statistiques.");
+                ui.label("4. Collez le jeton ci-dessous. Valable 60 jours, il est renouvelé à chaque actualisation.");
+                ui.hyperlink_to("Ouvrir le tableau de bord Meta", "https://developers.facebook.com/apps/");
+            });
+            self.key_row(ui, 5, KeyKind::Instagram);
+            let ready = self.busy.is_none() && self.keys[5] != KeySource::Missing;
+            if primary(ui, ready, "Actualiser Instagram").clicked() {
+                let (cfg, previous) = (
+                    self.cfg.instagram.clone(),
+                    self.stats
+                        .iter()
+                        .find(|s| {
+                            s.platform == Platform::Instagram
+                                && s.metric == studio_core::instagram::FOLLOWERS
+                        })
+                        .cloned(),
+                );
+                self.spawn(
+                    "Lecture des statistiques Instagram…",
+                    ctx,
+                    move |tx, _| {
+                        let r = cfg.fetch(previous.as_ref());
+                        let _ = tx.send(Msg::Social("Instagram", r));
+                    },
+                );
+            }
+            ui.label(caption("Le nombre d’abonnés est relevé à chaque actualisation : la courbe se construit au fil des jours."));
         });
     }
 
@@ -215,6 +251,7 @@ impl App {
             });
         });
         self.youtube_section(ui, ctx);
+        self.instagram_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
                 ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");

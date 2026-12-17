@@ -7,7 +7,7 @@ Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
-L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seule exception : la connexion facultative à YouTube, en **lecture seule**, pour afficher vos statistiques.
+L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube et Instagram, en **lecture seule**, pour afficher vos statistiques.
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
@@ -150,7 +150,14 @@ Le tableau de bord lit les exports CSV de Meta Business Suite (Instagram et Face
 
 **YouTube en direct (lecture seule, gratuit)** : préparez une fois votre accès dans la console Google Cloud. Le guide intégré détaille les étapes : activer YouTube Analytics API et YouTube Data API v3, configurer l’écran de consentement en mode test, puis créer un ID client de type « Application de bureau ». Collez l’ID client, enregistrez le secret dans le trousseau, puis cliquez sur **Connecter YouTube**. Le navigateur ouvre la page de connexion Google, et les 90 derniers jours s’affichent : vues, minutes regardées, abonnés gagnés et perdus, j’aime. L’autorisation reste dans le trousseau. **Déconnecter** la supprime.
 
-La connexion directe d’Instagram, Facebook, TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
+**Instagram en direct (compte professionnel, lecture seule, gratuit)** :
+1. Dans le tableau de bord Meta, créez une application de type « Entreprise » et ajoutez le produit Instagram.
+2. Dans la configuration de l’API avec connexion professionnelle Instagram, cliquez sur **Générer un jeton** à côté de votre compte.
+3. Collez le jeton dans **Statistiques → Instagram**, puis cliquez sur **Actualiser Instagram**.
+
+Le studio lit les comptes touchés sur 30 jours et relève le nombre d’abonnés à chaque actualisation. Le jeton est valable 60 jours et il est renouvelé automatiquement à chaque actualisation. Meta interdit de placer le secret de l’application dans un logiciel installé : c’est pourquoi on colle un jeton au lieu de se connecter par une fenêtre.
+
+La connexion directe de Facebook, TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 

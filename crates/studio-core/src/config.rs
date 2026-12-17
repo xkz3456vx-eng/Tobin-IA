@@ -17,6 +17,8 @@ pub struct Config {
     pub timestral: crate::mistral::Timestral,
     /// YouTube Analytics connector (read-only).
     pub youtube: crate::youtube::YouTubeCfg,
+    /// Instagram statistics connector (read-only).
+    pub instagram: crate::instagram::InstagramCfg,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.
