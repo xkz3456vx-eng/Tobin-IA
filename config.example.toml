@@ -15,6 +15,7 @@ max_tokens = 16000
 timeout_s = 600
 anthropic_version = "2026-10-21"
 effort = "high"                   # low | medium | high | xhigh | max ; vide = défaut de l'API
+character_model = "claude-haiku-5-5"  # fiche de la mascotte uniquement (Réglages → Personnage) ; jamais pour le scénario
 base_url = "https://api.anthropic.com"
 
 [brand]

@@ -65,6 +65,8 @@ pub struct ClaudeCfg {
     pub anthropic_version: String,
     /// `output_config.effort` ("low" … "max"); empty = API default.
     pub effort: String,
+    /// Model that writes the mascot sheet (user's choice: Claude Haiku). Never used for the screenplay.
+    pub character_model: String,
     pub base_url: String,
 }
 
@@ -80,6 +82,7 @@ impl Default for ClaudeCfg {
             timeout_s: 600,
             anthropic_version: "2026-10-21".into(),
             effort: "high".into(),
+            character_model: "claude-haiku-5-5".into(),
             base_url: "https://api.anthropic.com".into(),
         }
     }

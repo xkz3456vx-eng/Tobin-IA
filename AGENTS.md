@@ -11,6 +11,7 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
   - **Exception pour l'assistant marketing uniquement**, décidée par l'utilisateur le 17/12/2026 (« choisir le modèle, LLM ouvert ou fermé », puis « Assistant ») : modèle local compatible OpenAI, Mistral ou Claude, au choix de l'utilisateur.
   - L'assistant n'écrit jamais de storyboard et n'envoie jamais `prompts/systeme-video.md`. Il utilise `prompts/assistant.md`.
   - Aucun repli d'un fournisseur vers un autre.
+  - **Exception pour la fiche de la mascotte**, décidée par l'utilisateur le 17/12/2026 (« la génération de la mascotte ou du personnage ça doit se faire avec Haïku de Claude Code directement intégré à l'app ») : modèle `claude.character_model` (`claude-haiku-5-5` par défaut), uniquement pour la fiche JSON du personnage. Le scénario n'utilise jamais ce modèle.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
@@ -194,6 +195,18 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - Le logo est créé **dans ChatGPT ou Gemini**, hors du studio, qui ne génère aucune image. La règle « Aucun autre générateur » est donc respectée, et l'interface le dit.
   - Vérifié par capture sous Xvfb.
 - Tests : 72 réussis, 1 ignoré.
+
+## Mascotte créée par Claude Haiku dans l'application (17/12/2026)
+
+- `Claude::character(description)` (claude.rs) réutilise la boucle `ask`, avec validation JSON et deux corrections au plus, sur une **copie** du client :
+  - modèle `cfg.claude.character_model`, `effort` vidé, `max_tokens` fixé à 2000 ;
+  - prompt système `prompts/personnage-haiku.md` (`CHARACTER_SYSTEM`) ;
+  - description et nom de l'entreprise passés comme données balisées (`<description>`, `<entreprise>`, `</` neutralisé).
+- Le client du scénario et `SYSTEM_PROMPT` ne sont pas modifiés. `Backend` dérive désormais `Clone`.
+- La réponse est validée par `CharacterSheet::parse` : champs inconnus refusés, couleurs `#RRGGBB`, texte de tenue de 1 à 24 caractères.
+- Accès : la clé Anthropic (facturée à l'usage) ou **Claude Code** (`--model claude-haiku-5-5 --system-prompt-file …`, sans outil), selon l'accès choisi pour le scénario. Codex est refusé avec un message.
+- Interface (Réglages → Personnage) : description libre, puis « Créer la mascotte avec Claude Haiku ». La fiche est appliquée et l'aperçu se met à jour. Le parcours ChatGPT ou Gemini reste en méthode secondaire.
+- Test `mascot_uses_haiku_its_own_prompt_and_is_validated` : modèle Haiku, prompt dédié, aucun `output_config`, données neutralisées, une correction après un JSON invalide. **Aucun appel réel** à Claude. Tests : 73 réussis, 1 ignoré.
 
 ## Refonte claire de l'interface (17/12/2026, demande « trop full bleu… plus de blanc »)
 

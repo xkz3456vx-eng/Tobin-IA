@@ -182,6 +182,7 @@ enum Msg {
     /// The question and the assistant's answer.
     Assistant(String, Result<String>),
     Transcript(Result<String>),
+    Character(Result<(studio_core::config::CharacterSheet, Usage)>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -232,6 +233,8 @@ struct App {
     new_pron: (String, String),
     /// Character sheet pasted from ChatGPT or Gemini.
     character_sheet: String,
+    /// Free description of the mascot, sent to Claude Haiku.
+    mascot_desc: String,
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
@@ -529,6 +532,7 @@ impl App {
             narrator,
             new_pron: Default::default(),
             character_sheet: String::new(),
+            mascot_desc: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
             keys: [KeySource::Missing; 10],
@@ -618,6 +622,18 @@ impl App {
                         }
                         self.fail(e);
                     }
+                }
+            }
+            Msg::Character(r) => {
+                self.busy = None;
+                match r {
+                    Ok((sheet, usage)) => {
+                        self.project.add_usage(usage);
+                        sheet.apply(&mut self.cfg.brand);
+                        self.apply_brand(ctx);
+                        self.status = "Mascotte créée par Claude Haiku : vérifiez l’aperçu, puis « Enregistrer les réglages ».".into();
+                    }
+                    Err(e) => self.fail(e),
                 }
             }
             Msg::Transcript(r) => {
@@ -2284,9 +2300,33 @@ impl App {
 
     fn character_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         section(ui, "Personnage ou mascotte", |ui| {
-            ui.label(caption("Créez votre propre personnage : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions sur l'entreprise et la mascotte, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
+            let label =
+                ui.label(RichText::new("Décrivez votre mascotte, Claude Haiku la crée").strong());
+            ui.add(
+                egui::TextEdit::multiline(&mut self.mascot_desc)
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY)
+                    .margin(egui::Margin::same(10))
+                    .hint_text("Par exemple : artisan menuisier à Blagnac, la cinquantaine, barbe courte grise, lunettes, veste orange et pantalon gris, ton chaleureux."),
+            )
+            .labelled_by(label.id);
             ui.horizontal_wrapped(|ui| {
-                if primary(ui, true, "Copier le prompt pour ChatGPT ou Gemini").clicked() {
+                let can = self.busy.is_none() && !self.mascot_desc.trim().is_empty();
+                if primary(ui, can, "Créer la mascotte avec Claude Haiku").clicked() {
+                    let desc = self.mascot_desc.clone();
+                    match Claude::from_config(&self.cfg) {
+                        Ok(c) => self.spawn("Claude Haiku dessine la fiche de la mascotte…", ctx, move |tx, _| {
+                            let _ = tx.send(Msg::Character(c.character(&desc)));
+                        }),
+                        Err(e) => self.fail(e),
+                    }
+                }
+                ui.label(caption(format!("Modèle {} · accès choisi dans Scénario (clé Anthropic facturée à l’usage, ou Claude Code)", self.cfg.claude.character_model)));
+            });
+            ui.add_space(8.0);
+            ui.label(caption("Autre méthode : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Copier le prompt pour ChatGPT ou Gemini").clicked() {
                     ctx.copy_text(studio_core::CHARACTER_PROMPT.to_owned());
                     self.status = "Prompt copié : collez-le dans ChatGPT ou Gemini.".into();
                 }
