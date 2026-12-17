@@ -79,3 +79,23 @@ voice = ""
 # Mode vidéo Wan 2.2 TI2V 5B, sur cet ordinateur uniquement.
 [comfy]
 port = 8188
+
+# Voxtral (Mistral) : transcription de ce que vous dites à l'assistant.
+# mode = "off", "api" (clé MISTRAL_API_KEY ou trousseau, facturé) ou "local"
+# (serveur compatible OpenAI sur 127.0.0.1, par exemple vLLM). Aucune synthèse ni clonage de voix.
+[voxtral]
+mode = "off"
+api_model = "voxtral-mini-transcribe-3"
+base_url = "https://api.mistral.ai"
+local_port = 8000
+local_model = "mistralai/Voxtral-Mini-3B-2507"
+language = "fr"
+timeout_s = 180
+
+# Timestral (Mistral) : prévisions de séries temporelles, en local uniquement.
+# pip install git+https://github.com/mistralai/timestral.git
+[timestral]
+python = ""
+model = "mistralai/Timestral-28M"
+offline = false
+timeout_s = 600

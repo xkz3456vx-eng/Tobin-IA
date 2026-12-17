@@ -6,7 +6,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-fn agent(seconds: u64) -> ureq::Agent {
+pub(crate) fn agent(seconds: u64) -> ureq::Agent {
     ureq::AgentBuilder::new()
         .try_proxy_from_env(false)
         .redirects(0)

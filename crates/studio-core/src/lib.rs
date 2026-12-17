@@ -5,6 +5,7 @@ pub mod config;
 pub mod elevenlabs;
 pub mod error;
 pub mod local;
+pub mod mistral;
 pub mod model;
 pub mod project;
 pub mod secrets;

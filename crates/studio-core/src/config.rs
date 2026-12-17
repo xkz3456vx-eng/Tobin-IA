@@ -11,6 +11,10 @@ pub struct Config {
     pub elevenlabs: ElevenCfg,
     pub local_voice: crate::local::Speech,
     pub comfy: crate::local::Comfy,
+    /// Voxtral: speech to text for the assistant (off by default).
+    pub voxtral: crate::mistral::Voxtral,
+    /// Timestral: local time-series forecasts.
+    pub timestral: crate::mistral::Timestral,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.

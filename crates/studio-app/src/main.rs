@@ -82,6 +82,14 @@ enum Cmd {
     },
     /// Liste les voix ElevenLabs du compte (n'en crée aucune).
     Voix,
+    /// Transcrit un fichier audio avec Voxtral (Réglages → Mistral). En mode API : appel facturé.
+    Transcrire { audio: PathBuf },
+    /// Prévision Timestral en local : une valeur par ligne (CSV : dernière colonne numérique).
+    Prevoir {
+        fichier: PathBuf,
+        #[arg(long, default_value_t = 7)]
+        horizon: usize,
+    },
     /// Icône PNG de l'application (logo officiel), pour l'empaquetage.
     #[command(hide = true)]
     Icone {
@@ -192,6 +200,17 @@ fn read_storyboard(path: &PathBuf) -> Result<Storyboard> {
     validate::validate_storyboard(&value).map_err(StudioError::Validation)
 }
 
+/// One value per line; for CSV lines the last numeric field. Headers and blank lines are skipped.
+fn read_series(text: &str) -> Vec<f64> {
+    text.lines()
+        .filter_map(|l| {
+            l.split([',', ';', '\t'])
+                .rev()
+                .find_map(|c| c.trim().replace(' ', "").parse::<f64>().ok())
+        })
+        .collect()
+}
+
 fn run(cmd: Cmd) -> Result<()> {
     let cfg = Config::load()?;
     match cmd {
@@ -290,6 +309,32 @@ fn run(cmd: Cmd) -> Result<()> {
             println!("{}", out.display());
             Ok(())
         }
+        Cmd::Transcrire { audio } => {
+            if cfg.voxtral.mode == studio_core::mistral::VoxtralMode::Api {
+                eprintln!("▶ Voxtral par l'API Mistral : appel facturé à l'usage.");
+            }
+            let name = audio.display().to_string();
+            println!(
+                "{}",
+                cfg.voxtral.transcribe(&std::fs::read(&audio)?, &name)?
+            );
+            Ok(())
+        }
+        Cmd::Prevoir { fichier, horizon } => {
+            let series = read_series(&std::fs::read_to_string(&fichier)?);
+            let f = cfg.timestral.forecast(&series, horizon)?;
+            println!("pas\tmédiane\tbas (10 %)\thaut (90 %)");
+            for i in 0..horizon {
+                println!(
+                    "{}\t{:.3}\t{:.3}\t{:.3}",
+                    i + 1,
+                    f.median[i],
+                    f.low[i],
+                    f.high[i]
+                );
+            }
+            Ok(())
+        }
         Cmd::Voix => {
             let el = ElevenLabs::new(&cfg.elevenlabs, get_key(KeyKind::ElevenLabs)?)?;
             for (id, name) in el.list_voices()? {
@@ -297,5 +342,14 @@ fn run(cmd: Cmd) -> Result<()> {
             }
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn series_reader_skips_headers_and_takes_the_last_number() {
+        let csv = "date;abonnés\n2026-12-01;120\n2026-12-02;1 250\n\n7\n";
+        assert_eq!(super::read_series(csv), vec![120.0, 1250.0, 7.0]);
     }
 }

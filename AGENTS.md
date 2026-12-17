@@ -66,6 +66,14 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - `project.json` est relu sans `validate_storyboard` : faible gravité, à traiter sur demande.
   - `quick-xml` 0.30 n'est atteint que sous Linux, par `accesskit_unix` → `atspi` → `zbus-lockstep`.
 
+## Mistral : Voxtral et Timestral (17/12/2026, accord de l'utilisateur : « crée la possibilité »)
+
+- `crates/studio-core/src/mistral.rs`, avec les sections `[voxtral]` et `[timestral]` de la configuration. `KeyKind::Mistral` lit `MISTRAL_API_KEY` ou le trousseau. L'interface a un onglet Réglages → Mistral (`ui/mistral.rs`). La CLI propose `transcrire <audio>` et `prevoir <fichier> --horizon N`.
+- **Voxtral** fait uniquement de la transcription : POST multipart `/v1/audio/transcriptions` vers l'API Mistral (`voxtral-mini-transcribe-3`, Bearer) ou vers un serveur local sur 127.0.0.1 sans clé (vLLM, `mistralai/Voxtral-Mini-3B-2507`). Aucune relance automatique, car elle serait facturée deux fois. La clé est masquée par `redact`, et le nom de fichier est réduit à `audio.<ext>`. Désactivé par défaut. Testé avec des serveurs simulés. **Aucun appel réel à l'API ni à un serveur vLLM réel n'a été fait.**
+- **Timestral** tourne en local uniquement, car aucune API publique n'a été trouvée. Le script `scripts/timestral_forecast.py` est intégré par `include_str!` et lancé par `python -I -c`, avec du JSON sur stdin et stdout. Il a un délai maximal et lit stderr dans un thread. **Vérifié de bout en bout le 17/12/2026** dans un venv Linux (torch CPU, `timestral` depuis GitHub, `Timestral-28M` téléchargé) : prévision de 7 pas en 6 s.
+- Ni l'assistant à « cerveau cognitif » ni le tableau de bord qui consommeront ces briques n'existent encore.
+- Tests : 53 réussis, 1 ignoré.
+
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
 Demandes de la réunion du 17/12/2026 et de l'utilisateur :

@@ -8,6 +8,7 @@ const SERVICE: &str = "tobin-ia-video-studio";
 pub enum KeyKind {
     Anthropic,
     ElevenLabs,
+    Mistral,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,18 +23,21 @@ impl KeyKind {
         match self {
             KeyKind::Anthropic => "ANTHROPIC_API_KEY",
             KeyKind::ElevenLabs => "ELEVENLABS_API_KEY",
+            KeyKind::Mistral => "MISTRAL_API_KEY",
         }
     }
     pub fn label(self) -> &'static str {
         match self {
             KeyKind::Anthropic => "Claude (Anthropic)",
             KeyKind::ElevenLabs => "ElevenLabs",
+            KeyKind::Mistral => "Mistral (Voxtral)",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
         let user = match self {
             KeyKind::Anthropic => "anthropic_api_key",
             KeyKind::ElevenLabs => "elevenlabs_api_key",
+            KeyKind::Mistral => "mistral_api_key",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

@@ -144,12 +144,21 @@ Codex est un outil d’OpenAI. L’interface demande de choisir un accès Claude
 
 Dans **Guide → Paramètres voix**, le mode hors ligne est gratuit. Pour faire lire un texte personnalisé, choisissez **Avec une voix de mon compte ElevenLabs**, enregistrez votre clé, puis cliquez sur **Afficher mes voix** et choisissez une voix autorisée dans la liste. La narration utilise les crédits ElevenLabs. **Enregistrer et revenir** conserve les préférences pour la prochaine ouverture. Lancer la démo active toujours le mode hors ligne.
 
+## Mistral : Voxtral et Timestral (facultatif)
+
+Dans **Réglages → Mistral** (désactivé par défaut) :
+
+- **Voxtral** transcrit ce que vous dites à l’assistant. Il fonctionne avec l’**API Mistral**, qui demande la clé `MISTRAL_API_KEY` ou le trousseau, et chaque minute d’audio est facturée. Il fonctionne aussi avec un **serveur local** compatible OpenAI sur 127.0.0.1, sans clé. Exemple : `vllm serve mistralai/Voxtral-Mini-3B-2507 …`, avec une carte graphique d’environ 10 Go. Voxtral ne sert qu’à la transcription : il ne crée ni ne clone aucune voix. Pour l’essayer : `tobin-studio transcrire note.wav`.
+- **Timestral** prévoit l’évolution d’une série de chiffres, en local, sur le processeur. Pour l’installer : `pip install git+https://github.com/mistralai/timestral.git`. Le modèle par défaut est `mistralai/Timestral-28M`, téléchargé une fois. Pour l’essayer : `tobin-studio prevoir chiffres.csv --horizon 7`, avec une valeur par ligne (pour un fichier CSV, la dernière colonne numérique est utilisée). Mistral ne propose pas d’API publique pour Timestral.
+
+L’assistant et le tableau de bord qui utiliseront ces briques ne sont pas encore développés.
+
 ## Clés API
 
 Jamais dans le code ni dans `config.toml`. Deux possibilités :
 
 - **Guide → Écrire le scénario ou Paramètres voix → Enregistrer la clé** (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service Linux) ;
-- ou les variables d'environnement `ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY`, qui ont priorité.
+- ou les variables d'environnement `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` et `MISTRAL_API_KEY`, qui ont priorité.
 
 La clé Anthropic est une clé de l'API Claude (console Anthropic), distincte d'un abonnement claude.ai.
 

@@ -3,6 +3,7 @@ mod design;
 mod guide;
 mod home;
 mod labels;
+mod mistral;
 mod wan;
 use design::{tabs, tool_title, Icon, MINT, VIOLET};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, TextureHandle, Vec2};
@@ -143,6 +144,7 @@ enum SettingsTab {
     Brand,
     Character,
     Video,
+    Mistral,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -218,7 +220,7 @@ struct App {
     preview: Option<TextureHandle>,
     last_output: Option<Output>,
     // Settings
-    key_input: [String; 2],
+    key_input: [String; 3],
     voices: Vec<(String, String)>,
     narrator: Narrator,
     new_pron: (String, String),
@@ -227,7 +229,7 @@ struct App {
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
-    keys: [KeySource; 2],
+    keys: [KeySource; 3],
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
@@ -506,7 +508,7 @@ impl App {
             character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
-            keys: [KeySource::Missing; 2],
+            keys: [KeySource::Missing; 3],
             cli: None,
             marks,
         };
@@ -756,6 +758,7 @@ impl App {
         self.keys = [
             secrets::key_source(KeyKind::Anthropic),
             secrets::key_source(KeyKind::ElevenLabs),
+            secrets::key_source(KeyKind::Mistral),
         ];
         let c = &self.cfg.claude;
         self.cli = match c.connection {
@@ -1931,6 +1934,7 @@ impl App {
                 (SettingsTab::Brand, "Identité visuelle"),
                 (SettingsTab::Character, "Personnage"),
                 (SettingsTab::Video, "Vidéo et dossiers"),
+                (SettingsTab::Mistral, "Mistral"),
             ],
         );
         egui::ScrollArea::vertical()
@@ -1941,6 +1945,7 @@ impl App {
                 SettingsTab::Brand => self.brand_settings(ui),
                 SettingsTab::Video => self.video_settings(ui),
                 SettingsTab::Character => self.character_settings(ui, ctx),
+                SettingsTab::Mistral => self.mistral_settings(ui),
             });
     }
 
