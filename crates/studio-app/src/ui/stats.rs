@@ -241,6 +241,92 @@ impl App {
         });
     }
 
+    fn tiktok_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        section(ui, "TikTok : connexion directe (lecture seule)", |ui| {
+            ui.label(caption("Le studio relève les abonnés, les j’aime reçus, le nombre de vidéos et les vues des 20 dernières vidéos à chaque actualisation, sans rien publier."));
+            ui.collapsing("Préparer l’accès TikTok (application gratuite, validation par TikTok)", |ui| {
+                ui.label("1. Sur developers.tiktok.com, créez une application et ajoutez les produits Login Kit (plateforme Bureau) et Display API.");
+                ui.label("2. Dans Login Kit, enregistrez l’adresse de retour http://127.0.0.1:*/callback/ et demandez user.info.basic, user.info.stats et video.list.");
+                ui.label("3. Pour essayer tout de suite, utilisez le mode Sandbox et ajoutez votre compte comme utilisateur cible. Pour vos clients, soumettez l’application à la validation de TikTok.");
+                ui.label("4. Copiez la clé du client ci-dessous et enregistrez le secret du client dans le trousseau.");
+                ui.monospace("http://127.0.0.1:*/callback/");
+                ui.hyperlink_to("Ouvrir TikTok for Developers", "https://developers.tiktok.com/apps/");
+            });
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("Clé du client");
+                if ui
+                    .add(input(&mut self.cfg.tiktok.client_key).desired_width(320.0))
+                    .labelled_by(label.id)
+                    .lost_focus()
+                {
+                    if let Err(e) = self.cfg.save() {
+                        self.error = Some(e.to_string());
+                    }
+                }
+            });
+            self.key_row(ui, 7, KeyKind::TikTokSecret);
+            let connected = self.keys[8] != KeySource::Missing;
+            ui.label(caption(if connected {
+                "Compte connecté."
+            } else {
+                "Compte non connecté."
+            }));
+            let ready = self.busy.is_none()
+                && !self.cfg.tiktok.client_key.trim().is_empty()
+                && self.keys[7] != KeySource::Missing;
+            let previous: Vec<Series> = self
+                .stats
+                .iter()
+                .filter(|s| s.platform == Platform::TikTok)
+                .cloned()
+                .collect();
+            ui.horizontal_wrapped(|ui| {
+                if primary(
+                    ui,
+                    ready,
+                    if connected {
+                        "Reconnecter TikTok"
+                    } else {
+                        "Connecter TikTok"
+                    },
+                )
+                .on_hover_text("Ouvre la page de connexion TikTok dans votre navigateur.")
+                .clicked()
+                {
+                    let (tt, previous) = (self.cfg.tiktok.clone(), previous.clone());
+                    self.spawn(
+                        "Connexion à TikTok dans le navigateur…",
+                        ctx,
+                        move |tx, cancel| {
+                            let open = |url: &str| open_path(std::path::Path::new(url));
+                            let r = tt.connect(open, &cancel).and_then(|()| tt.fetch(&previous));
+                            let _ = tx.send(Msg::Social("TikTok", r));
+                        },
+                    );
+                }
+                if ui
+                    .add_enabled(ready && connected, egui::Button::new("Actualiser TikTok"))
+                    .clicked()
+                {
+                    let tt = self.cfg.tiktok.clone();
+                    self.spawn("Lecture des statistiques TikTok…", ctx, move |tx, _| {
+                        let _ = tx.send(Msg::Social("TikTok", tt.fetch(&previous)));
+                    });
+                }
+                if connected
+                    && ui
+                        .add_enabled(self.busy.is_none(), egui::Button::new("Déconnecter"))
+                        .clicked()
+                {
+                    if let Err(e) = secrets::delete_key(KeyKind::TikTok) {
+                        self.error = Some(e.to_string());
+                    }
+                    self.refresh_status();
+                }
+            });
+        });
+    }
+
     pub(super) fn stats_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let dropped = ctx.input(|i| {
             i.raw
@@ -277,6 +363,7 @@ impl App {
         self.youtube_section(ui, ctx);
         self.instagram_section(ui, ctx);
         self.facebook_section(ui, ctx);
+        self.tiktok_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
                 ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");

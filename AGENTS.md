@@ -6,13 +6,13 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
 
 ## Règles non négociables (demandées par l'utilisateur)
 
-- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Même décision pour Facebook (« Connecteur Facebook ») : lecture seule des statistiques d'une Page par jeton de Page (`pages_show_list`, `pages_read_engagement` et `read_insights`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
+- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Même décision pour Facebook (« Connecteur Facebook ») : lecture seule des statistiques d'une Page par jeton de Page (`pages_show_list`, `pages_read_engagement` et `read_insights`). Même décision pour TikTok (« Connecteur TikTok ») : lecture seule (`user.info.basic`, `user.info.stats` et `video.list`). Les portées de publication sont exclues. Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
-- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `INSTAGRAM_ACCESS_TOKEN` et `FACEBOOK_PAGE_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
+- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `INSTAGRAM_ACCESS_TOKEN`, `FACEBOOK_PAGE_TOKEN`, `TIKTOK_CLIENT_SECRET` et `TIKTOK_REFRESH_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
 - Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
@@ -116,6 +116,19 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Interface : section Facebook dans Statistiques, avec guide en 4 étapes, jeton enregistré dans le trousseau et bouton Actualiser.
 - Tests : serveurs simulés. **Aucun appel réel à Meta.**
 - Tests : 62 réussis, 1 ignoré.
+
+## Connecteur TikTok (17/12/2026, demande « Connecteur TikTok »)
+
+- `studio-core/src/tiktok.rs` utilise Login Kit for Desktop, conforme à la doc TikTok consultée le 17/12/2026.
+  - Redirection vers `http://127.0.0.1:<port>/callback/`, déclarée comme `http://127.0.0.1:*/callback/` dans l'application TikTok.
+  - PKCE avec défi **hexadécimal** SHA-256, une exigence propre à TikTok, et vérification du `state`.
+  - Les fonctions `random`, `callback` et `wait_code` sont partagées avec YouTube.
+- Jetons : point d'accès `open.tiktokapis.com/v2/oauth/token/`. Le jeton de renouvellement est **remplacé à chaque utilisation** : le nouveau est réenregistré dans le trousseau. Les erreurs que TikTok renvoie avec un HTTP 200 et un champ `error` sont détectées.
+- Secret du client : TikTok recommande de le garder côté serveur. Ici, c'est **le secret de l'application TikTok de l'utilisateur**, gardé dans son trousseau et jamais présent dans le binaire distribué. Pour une version multiclient, prévoir le même serveur d'échange de jetons que pour Meta.
+- Données : `/v2/user/info/` (abonnés, j'aime, nombre de vidéos) et `/v2/video/list/` (somme des vues des 20 dernières vidéos), enregistrées en relevés quotidiens par `stats::record`, qu'Instagram utilise aussi désormais. TikTok n'offre pas d'historique par jour dans l'API Display.
+- Accès : le mode Sandbox suffit pour ses propres comptes, ajoutés comme utilisateurs cibles. Pour servir des clients, il faut la validation de TikTok (site web, politique de confidentialité, vidéo de démonstration).
+- Tests sur serveurs simulés avec navigateur simulé : défi hexadécimal, code décodé une seule fois, rotation du jeton, relevés, `invalid_grant` expliqué sans divulguer de secret. **Aucun appel réel à TikTok.**
+- Tests : 64 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 

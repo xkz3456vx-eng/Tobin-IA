@@ -13,6 +13,7 @@ pub mod project;
 pub mod secrets;
 pub mod stats;
 pub mod text;
+pub mod tiktok;
 pub mod timeline;
 pub mod validate;
 pub mod voice;

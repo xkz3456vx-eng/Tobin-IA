@@ -152,6 +152,29 @@ pub fn parse_csv(platform: Platform, text: &str) -> Result<Vec<Series>> {
     Ok(series)
 }
 
+/// Appends today's value to a snapshot series (one point per day, the latest reading wins).
+pub fn record(
+    previous: Option<&Series>,
+    platform: Platform,
+    metric: &str,
+    day: String,
+    value: f64,
+) -> Series {
+    let mut s = previous.cloned().unwrap_or(Series {
+        platform,
+        metric: metric.to_owned(),
+        labels: Vec::new(),
+        values: Vec::new(),
+    });
+    if s.labels.last() == Some(&day) {
+        s.labels.pop();
+        s.values.pop();
+    }
+    s.labels.push(day);
+    s.values.push(value);
+    s
+}
+
 /// Adds the new series, replacing those with the same network and metric.
 pub fn merge(all: &mut Vec<Series>, new: Vec<Series>) {
     all.retain(|s| {

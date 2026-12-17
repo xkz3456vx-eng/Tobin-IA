@@ -115,3 +115,8 @@ api_version = "v27.0"
 # trousseau (ou FACEBOOK_PAGE_TOKEN).
 [facebook]
 api_version = "v27.0"
+
+# Connecteur TikTok (lecture seule). Clé du client de votre application TikTok ; le secret
+# et l'autorisation restent dans le trousseau (ou TIKTOK_CLIENT_SECRET).
+[tiktok]
+client_key = ""

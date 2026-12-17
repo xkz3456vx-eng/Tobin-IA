@@ -148,21 +148,14 @@ impl InstagramCfg {
                 message: "compte introuvable : un compte professionnel (entreprise ou créateur) est nécessaire.".into(),
             })?;
         let mut out = Vec::new();
-        let mut followers = previous.cloned().unwrap_or(Series {
-            platform: Platform::Instagram,
-            metric: FOLLOWERS.into(),
-            labels: Vec::new(),
-            values: Vec::new(),
-        });
         if let Some(n) = me["followers_count"].as_f64() {
-            let day = date(today);
-            if followers.labels.last() == Some(&day) {
-                followers.values.pop();
-                followers.labels.pop();
-            }
-            followers.labels.push(day);
-            followers.values.push(n);
-            out.push(followers);
+            out.push(crate::stats::record(
+                previous,
+                Platform::Instagram,
+                FOLLOWERS,
+                date(today),
+                n,
+            ));
         }
         let until = today * 86_400;
         let since = until - 30 * 86_400;

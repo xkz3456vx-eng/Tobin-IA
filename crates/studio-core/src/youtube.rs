@@ -48,7 +48,7 @@ impl Default for Endpoints {
     }
 }
 
-fn random(n: usize) -> Result<String> {
+pub(crate) fn random(n: usize) -> Result<String> {
     let mut b = vec![0u8; n];
     getrandom::getrandom(&mut b)
         .map_err(|e| StudioError::Config(format!("générateur aléatoire indisponible : {e}")))?;
@@ -78,7 +78,7 @@ pub(crate) fn today() -> i64 {
 }
 
 /// Reads the redirect's request line. `None` = not the callback (e.g. /favicon.ico).
-fn callback(request_line: &str, state: &str) -> Option<Result<String>> {
+pub(crate) fn callback(request_line: &str, state: &str) -> Option<Result<String>> {
     let path = request_line.split_whitespace().nth(1)?;
     let url = url::Url::parse(&format!("http://127.0.0.1{path}")).ok()?;
     let get = |k: &str| {
@@ -88,7 +88,7 @@ fn callback(request_line: &str, state: &str) -> Option<Result<String>> {
     };
     if get("error").is_some() {
         return Some(Err(StudioError::Config(
-            "Autorisation YouTube refusée dans le navigateur.".into(),
+            "Autorisation refusée dans le navigateur.".into(),
         )));
     }
     let code = get("code")?;
@@ -100,7 +100,11 @@ fn callback(request_line: &str, state: &str) -> Option<Result<String>> {
     Some(Ok(code))
 }
 
-fn wait_code(listener: &TcpListener, state: &str, cancel: &AtomicBool) -> Result<String> {
+pub(crate) fn wait_code(
+    listener: &TcpListener,
+    state: &str,
+    cancel: &AtomicBool,
+) -> Result<String> {
     listener.set_nonblocking(true)?;
     let deadline = Instant::now() + Duration::from_secs(300);
     loop {
@@ -109,7 +113,7 @@ fn wait_code(listener: &TcpListener, state: &str, cancel: &AtomicBool) -> Result
         }
         if Instant::now() > deadline {
             return Err(StudioError::Config(
-                "Connexion YouTube abandonnée : aucune réponse du navigateur en 5 minutes.".into(),
+                "Connexion abandonnée : aucune réponse du navigateur en 5 minutes.".into(),
             ));
         }
         let mut stream = match listener.accept() {

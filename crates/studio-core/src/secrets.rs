@@ -17,6 +17,10 @@ pub enum KeyKind {
     Instagram,
     /// Facebook Page access token (no expiry when derived from a long-lived User token).
     Facebook,
+    /// Client secret of the user's TikTok app.
+    TikTokSecret,
+    /// TikTok refresh token (rotated at each refresh).
+    TikTok,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +40,8 @@ impl KeyKind {
             KeyKind::YouTube => "YOUTUBE_REFRESH_TOKEN",
             KeyKind::Instagram => "INSTAGRAM_ACCESS_TOKEN",
             KeyKind::Facebook => "FACEBOOK_PAGE_TOKEN",
+            KeyKind::TikTokSecret => "TIKTOK_CLIENT_SECRET",
+            KeyKind::TikTok => "TIKTOK_REFRESH_TOKEN",
         }
     }
     pub fn label(self) -> &'static str {
@@ -47,6 +53,8 @@ impl KeyKind {
             KeyKind::YouTube => "Autorisation YouTube",
             KeyKind::Instagram => "Jeton Instagram",
             KeyKind::Facebook => "Jeton de la Page Facebook",
+            KeyKind::TikTokSecret => "Secret du client TikTok",
+            KeyKind::TikTok => "Autorisation TikTok",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -58,6 +66,8 @@ impl KeyKind {
             KeyKind::YouTube => "youtube_refresh_token",
             KeyKind::Instagram => "instagram_access_token",
             KeyKind::Facebook => "facebook_page_token",
+            KeyKind::TikTokSecret => "tiktok_client_secret",
+            KeyKind::TikTok => "tiktok_refresh_token",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

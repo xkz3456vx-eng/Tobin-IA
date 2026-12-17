@@ -7,7 +7,7 @@ Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
-L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube, Instagram et Facebook, en **lecture seule**, pour afficher vos statistiques.
+L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube, Instagram, Facebook et TikTok, en **lecture seule**, pour afficher vos statistiques.
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
@@ -165,7 +165,14 @@ Le studio lit les comptes touchés sur 30 jours et relève le nombre d’abonné
 
 Le studio affiche les abonnés, les vues du contenu, les interactions et les visites de la Page sur 90 jours.
 
-La connexion directe de TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
+**TikTok en direct (lecture seule, gratuit)** :
+1. Sur developers.tiktok.com, créez une application avec Login Kit (plateforme Bureau) et Display API.
+2. Déclarez l’adresse de retour `http://127.0.0.1:*/callback/` et les autorisations `user.info.basic`, `user.info.stats` et `video.list`.
+3. Collez la clé du client, enregistrez le secret dans le trousseau, puis cliquez sur **Connecter TikTok**.
+
+Le studio relève les abonnés, les j’aime reçus, le nombre de vidéos et les vues des 20 dernières vidéos à chaque actualisation. Le mode Sandbox suffit pour vos propres comptes. Pour vos clients, TikTok doit valider l’application.
+
+La connexion directe de X n’est pas encore disponible : utilisez son export CSV.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 
