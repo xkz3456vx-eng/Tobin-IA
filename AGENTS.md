@@ -277,6 +277,25 @@ Ce qui reste compatible avec les règles et peut être fait sans arbitrage :
 
 À préciser : le PDF demande une nouvelle dépendance, et le « plafond de 2 révisions » doit être défini (garde-fou dans l'outil, ou mention dans le devis client ?).
 
+## Paquet macOS .zip construit sous Linux (17/12/2026, demande « fait le pkg d'installe »)
+
+- `packaging/macos/build-app-linux.sh` produit `dist/Tobin-IA-Video-Studio-0.1.0-macOS.zip` (environ 107 Mo), qui contient l'app et `Installation.html`. Le script :
+  - compile le binaire universel avec `cargo zigbuild --target universal2-apple-darwin`, `SDKROOT` désignant un SDK macOS 14.5 ;
+  - assemble FFmpeg avec `fetch-static.sh` (empreintes épinglées) et `llvm-lipo` ;
+  - crée l'icône avec `icone` (binaire Linux), ImageMagick et `png2icns` ;
+  - reprend l'Info.plist de `build-dmg.sh` ;
+  - signe en ad hoc avec `rcodesign` 0.29, sans runtime renforcé, qui bloquerait le micro faute d'entitlement.
+- **Pas de .dmg sous Linux** : le montage HFS+ est impossible dans le conteneur, et la compilation de libdmg-hfsplus n'a pas été autorisée. Le .dmg reste fabriqué par `build-dmg.sh` sur un Mac.
+- Contrôlé sur l'archive extraite :
+  - binaire et FFmpeg en arm64 et x86_64 ;
+  - minos 11.0 pour le studio, 12.0 pour FFmpeg arm64, cohérent avec le plist ;
+  - frameworks système uniquement ;
+  - droits d'exécution conservés ;
+  - une signature ad hoc par architecture, et `CodeResources` présent ;
+  - plist relu, `NSMicrophoneUsageDescription` présent.
+- `rcodesign verify` ne sait pas relire une signature ad hoc (« CMS error ») : le script contrôle les drapeaux avec `print-signature-info`.
+- **Non vérifié** : lancement sur un Mac, Gatekeeper (attendre « Ouvrir quand même »), démo avec le FFmpeg inclus, micro. La licence du SDK Apple le réserve au matériel Apple : préférer `build-dmg.sh` sur le MacBook dès que possible.
+
 ## Ce qui n'est PAS vérifié ou reste à faire
 
 1. **Aucun lancement sur un vrai Mac**. Tester le disque de compilation croisée dans le Finder sur Apple Silicon et Intel, contrôler avec `codesign --verify --deep --strict` et essayer la démo hors ligne depuis Applications. La signature ad hoc ne vaut ni identité Developer ID ni notarisation. Exécuter également `packaging/macos/build-dmg.sh` sur macOS pour valider la chaîne native avec hdiutil.
@@ -299,6 +318,7 @@ cargo clippy --workspace --release -- -D warnings
 cargo fmt --all --check
 ./packaging/windows/build-zip.sh    # zip Windows (cross-compilation mingw)
 ./packaging/macos/build-dmg.sh      # À LANCER SUR UN MAC
+SDKROOT=… ./packaging/macos/build-app-linux.sh   # .zip macOS depuis Linux (voir « Paquet macOS .zip »)
 TOBIN_FFMPEG_SOURCE=ffmpeg-static ./packaging/macos/build-dmg.sh  # variante explicite
 ```
 
