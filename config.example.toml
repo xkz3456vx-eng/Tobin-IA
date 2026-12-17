@@ -110,3 +110,8 @@ client_id = ""
 # le tableau de bord Meta, reste dans le trousseau (ou INSTAGRAM_ACCESS_TOKEN).
 [instagram]
 api_version = "v27.0"
+
+# Connecteur Facebook (statistiques d'une Page, lecture seule). Le jeton de Page reste dans le
+# trousseau (ou FACEBOOK_PAGE_TOKEN).
+[facebook]
+api_version = "v27.0"

@@ -4,6 +4,7 @@ pub mod claude;
 pub mod config;
 pub mod elevenlabs;
 pub mod error;
+pub mod facebook;
 pub mod instagram;
 pub mod local;
 pub mod mistral;

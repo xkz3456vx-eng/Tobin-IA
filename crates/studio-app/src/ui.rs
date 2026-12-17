@@ -229,7 +229,7 @@ struct App {
     preview: Option<TextureHandle>,
     last_output: Option<Output>,
     // Settings
-    key_input: [String; 6],
+    key_input: [String; 7],
     voices: Vec<(String, String)>,
     narrator: Narrator,
     new_pron: (String, String),
@@ -238,7 +238,7 @@ struct App {
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
-    keys: [KeySource; 6],
+    keys: [KeySource; 7],
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
@@ -522,7 +522,7 @@ impl App {
             character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
-            keys: [KeySource::Missing; 6],
+            keys: [KeySource::Missing; 7],
             cli: None,
             marks,
             stats: Vec::new(),
@@ -802,6 +802,7 @@ impl App {
             secrets::key_source(KeyKind::GoogleClientSecret),
             secrets::key_source(KeyKind::YouTube),
             secrets::key_source(KeyKind::Instagram),
+            secrets::key_source(KeyKind::Facebook),
         ];
         let c = &self.cfg.claude;
         self.cli = match c.connection {

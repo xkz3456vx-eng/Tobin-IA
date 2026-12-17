@@ -6,13 +6,13 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
 
 ## Règles non négociables (demandées par l'utilisateur)
 
-- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
+- **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Même décision pour Facebook (« Connecteur Facebook ») : lecture seule des statistiques d'une Page par jeton de Page (`pages_show_list`, `pages_read_engagement` et `read_insights`). Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
-- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` et `INSTAGRAM_ACCESS_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
+- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `INSTAGRAM_ACCESS_TOKEN` et `FACEBOOK_PAGE_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
 - Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
@@ -106,6 +106,16 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Tests : serveurs simulés pour le renouvellement, le compte, la couverture et l'erreur 190 masquée. **Aucun appel réel à Meta.**
 - Version commerciale multiclient : il faudra un petit serveur d'échange de jetons, qui garde le secret Meta, et l'Advanced Access obtenu après revue de l'application par Meta.
 - Tests : 60 réussis, 1 ignoré.
+
+## Connecteur Facebook (17/12/2026, demande « Connecteur Facebook »)
+
+- `studio-core/src/facebook.rs` lit les Page Insights (`graph.facebook.com`, `v27.0`). Le client Graph est partagé avec Instagram (`instagram::graph_get` et `graph_base`) et la validation de la version est commune.
+- **Jeton de Page collé par l'utilisateur.** Meta indique qu'un jeton de Page dérivé d'un jeton utilisateur prolongé n'a pas de date d'expiration. On le prolonge dans l'outil de débogage, puis on le récupère avec `me/accounts` dans l'Explorateur. Aucun secret d'application n'est intégré au logiciel.
+- Indicateurs valides en décembre 2026 : `page_follows`, `page_media_view`, `page_post_engagements` et `page_views_total`, avec `period=day` sur 89 jours (Meta limite à 90 jours par requête). `page_impressions`, `page_fans` (supprimés le 15/11/2025) et `page_impressions_unique` (2026) ne sont pas utilisés.
+- Erreurs : jeton de compte au lieu de jeton de Page, permission manquante (codes 10 et 200), jeton expiré (190). Le jeton est toujours masqué.
+- Interface : section Facebook dans Statistiques, avec guide en 4 étapes, jeton enregistré dans le trousseau et bouton Actualiser.
+- Tests : serveurs simulés. **Aucun appel réel à Meta.**
+- Tests : 62 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 

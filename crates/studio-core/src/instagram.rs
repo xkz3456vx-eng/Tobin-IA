@@ -11,6 +11,7 @@ use serde_json::Value;
 
 pub const FOLLOWERS: &str = "Abonnés (relevés)";
 const REACH: &str = "Comptes touchés";
+const PERMS: &str = "instagram_business_manage_insights";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,53 +28,71 @@ impl Default for InstagramCfg {
     }
 }
 
-fn get(url: &str, query: &[(&str, &str)], token: &SecretString) -> Result<Value> {
+/// GET on the Meta Graph API with the token as a query parameter (Meta's documented form).
+pub(crate) fn graph_get(
+    service: &'static str,
+    permissions: &str,
+    url: &str,
+    query: &[(&str, &str)],
+    token: &SecretString,
+) -> Result<Value> {
     let mut req = crate::claude::http_agent(url, 60).get(url);
     for (k, v) in query {
         req = req.query(k, v);
     }
     match req.query("access_token", token.expose_secret()).call() {
         Ok(r) => r.into_json().map_err(|e| StudioError::Network {
-            service: "Instagram",
+            service,
             message: e.to_string(),
         }),
         Err(ureq::Error::Status(status, r)) => {
             let v: Value = r.into_json().unwrap_or(Value::Null);
             let code = v["error"]["code"].as_i64().unwrap_or(0);
             let message = match code {
-                190 => "jeton expiré ou retiré : générez-en un nouveau dans le tableau de bord Meta.".into(),
-                10 | 200 => "permission manquante : le jeton doit inclure instagram_business_manage_insights.".into(),
-                _ => redact(v["error"]["message"].as_str().unwrap_or("erreur inconnue"), token)
-                    .chars()
-                    .take(300)
-                    .collect(),
+                190 => {
+                    "jeton expiré ou retiré : générez-en un nouveau dans le tableau de bord Meta."
+                        .into()
+                }
+                10 | 200 => format!("permission manquante : le jeton doit inclure {permissions}."),
+                _ => redact(
+                    v["error"]["message"].as_str().unwrap_or("erreur inconnue"),
+                    token,
+                )
+                .chars()
+                .take(300)
+                .collect(),
             };
             Err(StudioError::Api {
-                service: "Instagram",
+                service,
                 status,
                 message,
             })
         }
         // ureq errors include the URL, hence the token: always redacted.
         Err(e) => Err(StudioError::Network {
-            service: "Instagram",
+            service,
             message: redact(&e.to_string(), token),
         }),
     }
 }
 
+/// `host/vNN.N`; the version goes into the URL path, so only digits and dots are accepted.
+pub(crate) fn graph_base(host: &str, version: &str) -> Result<String> {
+    let v = version.trim();
+    if !(v.starts_with('v')
+        && (2..=8).contains(&v.len())
+        && v[1..].bytes().all(|c| c.is_ascii_digit() || c == b'.'))
+    {
+        return Err(StudioError::Config(
+            "Version de l’API Meta invalide (par exemple v27.0).".into(),
+        ));
+    }
+    Ok(format!("{}/{v}", host.trim_end_matches('/')))
+}
+
 impl InstagramCfg {
     fn base(&self, host: &str) -> Result<String> {
-        let v = self.api_version.trim();
-        if !(v.starts_with('v')
-            && (2..=8).contains(&v.len())
-            && v[1..].bytes().all(|c| c.is_ascii_digit() || c == b'.'))
-        {
-            return Err(StudioError::Config(
-                "Version de l’API Instagram invalide (par exemple v27.0).".into(),
-            ));
-        }
-        Ok(format!("{}/{v}", host.trim_end_matches('/')))
+        graph_base(host, &self.api_version)
     }
 
     /// Renews the token if possible, then reads the follower count and 30 days of reach.
@@ -97,7 +116,9 @@ impl InstagramCfg {
     ) -> Result<(Vec<Series>, Option<SecretString>)> {
         let base = self.base(host)?;
         // shortcut: renewal is refused for tokens under 24 h old; the current token is then kept.
-        let renewed = get(
+        let renewed = graph_get(
+            "Instagram",
+            PERMS,
             &format!("{}/refresh_access_token", host.trim_end_matches('/')),
             &[("grant_type", "ig_refresh_token")],
             token,
@@ -109,7 +130,9 @@ impl InstagramCfg {
                 .map(|t| SecretString::from(t.to_owned()))
         });
         let token = renewed.as_ref().unwrap_or(token);
-        let me = get(
+        let me = graph_get(
+            "Instagram",
+            PERMS,
             &format!("{base}/me"),
             &[("fields", "user_id,username,followers_count")],
             token,
@@ -143,7 +166,9 @@ impl InstagramCfg {
         }
         let until = today * 86_400;
         let since = until - 30 * 86_400;
-        let v = get(
+        let v = graph_get(
+            "Instagram",
+            PERMS,
             &format!("{base}/{user}/insights"),
             &[
                 ("metric", "reach"),

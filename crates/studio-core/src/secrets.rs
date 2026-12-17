@@ -15,6 +15,8 @@ pub enum KeyKind {
     YouTube,
     /// 60-day Instagram token generated in the Meta App Dashboard (renewed automatically).
     Instagram,
+    /// Facebook Page access token (no expiry when derived from a long-lived User token).
+    Facebook,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +35,7 @@ impl KeyKind {
             KeyKind::GoogleClientSecret => "GOOGLE_CLIENT_SECRET",
             KeyKind::YouTube => "YOUTUBE_REFRESH_TOKEN",
             KeyKind::Instagram => "INSTAGRAM_ACCESS_TOKEN",
+            KeyKind::Facebook => "FACEBOOK_PAGE_TOKEN",
         }
     }
     pub fn label(self) -> &'static str {
@@ -43,6 +46,7 @@ impl KeyKind {
             KeyKind::GoogleClientSecret => "Secret du client OAuth Google",
             KeyKind::YouTube => "Autorisation YouTube",
             KeyKind::Instagram => "Jeton Instagram",
+            KeyKind::Facebook => "Jeton de la Page Facebook",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -53,6 +57,7 @@ impl KeyKind {
             KeyKind::GoogleClientSecret => "google_client_secret",
             KeyKind::YouTube => "youtube_refresh_token",
             KeyKind::Instagram => "instagram_access_token",
+            KeyKind::Facebook => "facebook_page_token",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

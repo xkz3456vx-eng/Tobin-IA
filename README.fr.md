@@ -7,7 +7,7 @@ Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
-L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube et Instagram, en **lecture seule**, pour afficher vos statistiques.
+L'application **ne publie rien** et ne planifie rien : vous publiez vous-même le MP4. Seules exceptions : les connexions facultatives à YouTube, Instagram et Facebook, en **lecture seule**, pour afficher vos statistiques.
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
@@ -157,7 +157,15 @@ Le tableau de bord lit les exports CSV de Meta Business Suite (Instagram et Face
 
 Le studio lit les comptes touchés sur 30 jours et relève le nombre d’abonnés à chaque actualisation. Le jeton est valable 60 jours et il est renouvelé automatiquement à chaque actualisation. Meta interdit de placer le secret de l’application dans un logiciel installé : c’est pourquoi on colle un jeton au lieu de se connecter par une fenêtre.
 
-La connexion directe de Facebook, TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
+**Facebook en direct (Page, lecture seule, gratuit)** :
+1. Dans l’Explorateur de l’API Graph, générez un jeton avec les autorisations `pages_show_list`, `pages_read_engagement` et `read_insights`.
+2. Prolongez ce jeton dans l’outil de débogage des jetons.
+3. Interrogez `me/accounts` et copiez le jeton de votre Page. Ce jeton n’expire pas.
+4. Collez-le dans **Statistiques → Facebook**, puis cliquez sur **Actualiser Facebook**.
+
+Le studio affiche les abonnés, les vues du contenu, les interactions et les visites de la Page sur 90 jours.
+
+La connexion directe de TikTok et X n’est pas encore disponible : utilisez leurs exports CSV.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 

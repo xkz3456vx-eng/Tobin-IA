@@ -217,6 +217,30 @@ impl App {
         });
     }
 
+    fn facebook_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        section(ui, "Facebook : connexion directe (lecture seule)", |ui| {
+            ui.label(caption("Pour une Page que vous administrez. Le studio lit les abonnés, les vues du contenu, les interactions et les visites sur 90 jours, sans rien publier."));
+            ui.collapsing("Obtenir un jeton de Page sans expiration (environ 10 minutes, gratuit)", |ui| {
+                ui.label("1. Sur developers.facebook.com, créez une application de type « Entreprise ».");
+                ui.label("2. Dans l’Explorateur de l’API Graph, choisissez l’application et ajoutez pages_show_list, pages_read_engagement et read_insights, puis générez un jeton.");
+                ui.label("3. Dans l’outil de débogage des jetons, cliquez sur « Prolonger le jeton d’accès ».");
+                ui.label("4. Revenez dans l’Explorateur avec ce jeton prolongé, interrogez me/accounts et copiez le champ access_token de votre Page.");
+                ui.horizontal_wrapped(|ui| {
+                    ui.hyperlink_to("Explorateur de l’API Graph", "https://developers.facebook.com/tools/explorer/");
+                    ui.hyperlink_to("Outil de débogage des jetons", "https://developers.facebook.com/tools/debug/accesstoken/");
+                });
+            });
+            self.key_row(ui, 6, KeyKind::Facebook);
+            let ready = self.busy.is_none() && self.keys[6] != KeySource::Missing;
+            if primary(ui, ready, "Actualiser Facebook").clicked() {
+                let cfg = self.cfg.facebook.clone();
+                self.spawn("Lecture des statistiques Facebook…", ctx, move |tx, _| {
+                    let _ = tx.send(Msg::Social("Facebook", cfg.fetch()));
+                });
+            }
+        });
+    }
+
     pub(super) fn stats_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let dropped = ctx.input(|i| {
             i.raw
@@ -252,6 +276,7 @@ impl App {
         });
         self.youtube_section(ui, ctx);
         self.instagram_section(ui, ctx);
+        self.facebook_section(ui, ctx);
         if self.stats.is_empty() {
             card(ui, |ui| {
                 ui.label("Aucune statistique pour l’instant. Importez un premier export CSV.");
