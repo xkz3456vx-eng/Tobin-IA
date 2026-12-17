@@ -5,7 +5,7 @@ use thiserror::Error;
 pub enum StudioError {
     #[error("Configuration : {0}")]
     Config(String),
-    #[error("Clé {0} absente : Réglages → Clés, ou variable d'environnement {1}.")]
+    #[error("Clé {0} absente : ouvrez le guide correspondant dans Réglages ou utilisez la variable d'environnement {1}.")]
     MissingKey(&'static str, &'static str),
     #[error("Trousseau du système : {0}")]
     Secret(String),

@@ -1121,7 +1121,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.label("Format");
                 combo(ui, "export_format", &mut self.export_format, Format::ALL, Format::name);
-                if ui.button("Choisir la voix").clicked() { self.open_guide(Guide::Voice); }
+                if ui.button("Paramètres voix").clicked() { self.open_guide(Guide::Voice); }
                 let can = errors.is_empty() && self.busy.is_none() && self.ffmpeg_ok && self.voice_issue().is_none();
                 let label = if self.voice_test { "Créer la vidéo hors ligne" } else { "Créer avec ElevenLabs · payant" };
                 let r = primary(ui, can, label);
@@ -1846,11 +1846,19 @@ impl App {
         });
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(880.0));
-            section(ui, "Scénario et voix", |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Configurer le scénario").clicked() { self.open_guide(Guide::Script); }
-                    if ui.button("Choisir la voix").clicked() { self.open_guide(Guide::Voice); }
-                });
+            section(ui, "Scénario", |ui| {
+                ui.label("Claude Opus transforme votre idée en scènes. Pour essayer le studio sans compte, ouvrez la démo depuis l’accueil.");
+                ui.label(caption("Pour écrire votre propre scénario, utilisez une clé personnelle fournie par Anthropic ou connectez-vous avec Claude Code si ce programme est déjà installé."));
+                if ui.button("Ouvrir le guide du scénario").clicked() {
+                    self.open_guide(Guide::Script);
+                }
+            });
+            section(ui, "Paramètres voix", |ui| {
+                ui.label("Hors ligne, la démo utilise les voix enregistrées. Vos propres textes restent silencieux.");
+                ui.label(caption("Pour faire lire votre texte, connectez votre compte ElevenLabs, puis cliquez sur « Afficher mes voix » et choisissez une voix autorisée. La narration utilise vos crédits."));
+                if ui.button("Ouvrir le guide de la voix").clicked() {
+                    self.open_guide(Guide::Voice);
+                }
             });
             section(ui, "Marque et entreprise", |ui| {
                 ui.label(caption("Personnalisez votre nom, votre logo, les couleurs de la vidéo et la tenue du personnage."));
@@ -1910,6 +1918,7 @@ impl App {
                 }
             });
             section(ui, "Prononciations", |ui| {
+                ui.label(caption("Si la voix prononce mal un mot, indiquez son orthographe puis la façon de le lire. Par exemple, saisissez « n8n » puis « n huit n » et cliquez sur « Ajouter »."));
                 let mut remove = None;
                 for (k, v) in &self.cfg.pronunciations {
                     ui.horizontal(|ui| {

@@ -76,7 +76,10 @@ impl ElevenLabs {
 
     pub fn tts(&self, text: &str, style: VoiceStyle, previous: &str, next: &str) -> Result<Tts> {
         if self.cfg.voice_id.trim().is_empty() {
-            return Err(StudioError::Config("aucune voix ElevenLabs choisie : Réglages → Voix (identifiant d'une voix existante).".into()));
+            return Err(StudioError::Config(
+                "Choisissez une voix dans Réglages → Paramètres voix → Ouvrir le guide de la voix."
+                    .into(),
+            ));
         }
         let mut body = json!({ "text": text, "model_id": self.cfg.model_id, "voice_settings": voice_settings(style) });
         if !previous.is_empty() {
@@ -158,7 +161,7 @@ fn api_error(status: u16, body: &str) -> StudioError {
         401 => StudioError::Api {
             service,
             status,
-            message: "clé API refusée : vérifiez-la dans Réglages → Clés.".into(),
+            message: "clé API refusée : vérifiez-la dans Réglages → Paramètres voix → Ouvrir le guide de la voix.".into(),
         },
         404 => StudioError::Api {
             service,

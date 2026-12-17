@@ -65,7 +65,12 @@ impl App {
     pub(super) fn guide_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.horizontal_wrapped(|ui| {
             title(ui, "Guide de démarrage", 28.0);
-            if ui.button("Retour au projet").clicked() {
+            let back = if self.return_screen == Screen::Settings {
+                "Retour aux réglages"
+            } else {
+                "Retour au projet"
+            };
+            if ui.button(back).clicked() {
                 self.screen = self.return_screen;
             }
         });
@@ -73,7 +78,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.guide, Guide::Overview, "Premiers pas");
             ui.selectable_value(&mut self.guide, Guide::Script, "1. Écrire le scénario");
-            ui.selectable_value(&mut self.guide, Guide::Voice, "2. Choisir la voix");
+            ui.selectable_value(&mut self.guide, Guide::Voice, "2. Paramètres voix");
         });
         ui.add_space(8.0);
         if self.guide != Guide::Script || self.cfg.claude.connection != Connection::Api {
@@ -96,7 +101,7 @@ impl App {
                             Err(e) => self.fail(e),
                         }
                     }
-                    if self.guide == Guide::Script && ui.button("Choisir la voix").clicked() {
+                    if self.guide == Guide::Script && ui.button("Paramètres voix").clicked() {
                         self.guide = Guide::Voice;
                     }
                 });

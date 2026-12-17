@@ -210,7 +210,7 @@ impl App {
                 } else {
                     "ElevenLabs lit votre texte en utilisant vos crédits."
                 }));
-                if secondary_wide(ui, "Choisir la voix").clicked() {
+                if secondary_wide(ui, "Paramètres voix").clicked() {
                     app.open_guide(Guide::Voice);
                 }
             });

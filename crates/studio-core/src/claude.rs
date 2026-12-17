@@ -90,7 +90,7 @@ pub fn find_cli(configured: &str, name: &str) -> Result<PathBuf> {
         })
         .ok_or_else(|| {
             StudioError::Config(format!(
-                "commande « {name} » introuvable : installez-la et connectez-vous, ou indiquez son chemin dans Réglages → Connexion à l'IA."
+                "commande « {name} » introuvable : installez-la et connectez-vous, ou indiquez son chemin dans Réglages → Scénario → Ouvrir le guide du scénario."
             ))
         })
 }
@@ -508,7 +508,7 @@ fn api_error(status: u16, body: &str) -> StudioError {
         401 => StudioError::Api {
             service: "Claude",
             status,
-            message: "clé API refusée : vérifiez-la dans Réglages → Clés.".into(),
+            message: "clé API refusée : vérifiez-la dans Réglages → Scénario → Ouvrir le guide du scénario.".into(),
         },
         404 if message.contains("model") => StudioError::Api {
             service: "Claude",

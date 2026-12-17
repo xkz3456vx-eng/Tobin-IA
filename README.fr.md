@@ -60,7 +60,8 @@ cargo run --release -p studio-app              # interface
 
 - **Essayer la démo** ouvre un exemple avec trois scènes et des enregistrements fournis. Cliquez sur **Ouvrir les 3 scènes**, puis sur **Créer la vidéo hors ligne**. Aucun compte n’est nécessaire. Les textes modifiés restent silencieux hors ligne.
 - **Créer ma vidéo** permet de décrire un sujet, de joindre des documents texte et de choisir le format et la durée. Le studio vous laisse relire les scènes avant de créer la vidéo.
-- **Guide** reste disponible dans la barre latérale. Ouvrez **Premiers pas**, **Écrire le scénario** ou **Choisir la voix**. Les options avancées restent repliées.
+- **Réglages** affiche deux guides courts dans **Scénario** et **Paramètres voix**. Cliquez sur **Ouvrir le guide du scénario** ou **Ouvrir le guide de la voix** pour suivre les étapes détaillées.
+- **Guide** reste disponible dans la barre latérale. Ouvrez **Premiers pas**, **Écrire le scénario** ou **Paramètres voix**. Les options avancées restent repliées.
 - **Scènes** permet de corriger les textes et de choisir les décors, les expressions et les mouvements. Une demande de réécriture à Claude peut être facturée.
 - **Aperçu et export** donne accès à la vidéo, à ses sous-titres et à la couverture. Les détails techniques et la consommation sont regroupés sous les actions.
 
@@ -116,13 +117,13 @@ Dans **Guide → Écrire le scénario**, choisissez un accès à Claude Opus.
 
 Codex est un outil d’OpenAI. L’interface demande de choisir un accès Claude si une ancienne configuration sélectionne Codex. Elle n’envoie pas la demande à un autre modèle. L’ancienne connexion Codex reste présente dans le client en ligne de commande.
 
-Dans **Guide → Choisir la voix**, le mode hors ligne est gratuit. Pour faire lire un texte personnalisé, choisissez **Avec une voix de mon compte ElevenLabs**, enregistrez votre clé, puis cliquez sur **Afficher mes voix** et choisissez une voix autorisée dans la liste. La narration utilise les crédits ElevenLabs. **Enregistrer et revenir** conserve les préférences pour la prochaine ouverture. Lancer la démo active toujours le mode hors ligne.
+Dans **Guide → Paramètres voix**, le mode hors ligne est gratuit. Pour faire lire un texte personnalisé, choisissez **Avec une voix de mon compte ElevenLabs**, enregistrez votre clé, puis cliquez sur **Afficher mes voix** et choisissez une voix autorisée dans la liste. La narration utilise les crédits ElevenLabs. **Enregistrer et revenir** conserve les préférences pour la prochaine ouverture. Lancer la démo active toujours le mode hors ligne.
 
 ## Clés API
 
 Jamais dans le code ni dans `config.toml`. Deux possibilités :
 
-- **Guide → Écrire le scénario ou Choisir la voix → Enregistrer la clé** (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service Linux) ;
+- **Guide → Écrire le scénario ou Paramètres voix → Enregistrer la clé** (Trousseau macOS, Gestionnaire d'identification Windows, Secret Service Linux) ;
 - ou les variables d'environnement `ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY`, qui ont priorité.
 
 La clé Anthropic est une clé de l'API Claude (console Anthropic), distincte d'un abonnement claude.ai.
