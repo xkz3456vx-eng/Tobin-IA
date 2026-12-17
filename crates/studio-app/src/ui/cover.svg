@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="288" viewBox="0 0 1120 288">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.35">
+      <stop stop-color="#161e44"/><stop offset=".48" stop-color="#20377e"/><stop offset="1" stop-color="#2756e2"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#8efaff" stop-opacity=".85"/><stop offset=".65" stop-color="#448bff" stop-opacity=".7"/><stop offset="1" stop-color="#4771ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x2=".5" y2="1">
+      <stop stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/>
+    </linearGradient>
+    <pattern id="dots" width="21" height="21" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#aed4ff" opacity=".3"/>
+    </pattern>
+    <path id="glint" fill="#d2f9ff" d="M0 -14Q1 -1 12 0Q1 1 0 14Q-1 1 -12 0Q-1 -1 0 -14"/>
+  </defs>
+  <rect width="1120" height="288" fill="url(#sky)"/>
+  <circle cx="880" cy="205" r="335" fill="url(#halo)"/>
+  <path d="M560 0H1120V288H472Z" fill="url(#dots)"/>
+  <g fill="none" stroke="#aad9ff" stroke-opacity=".3">
+    <circle cx="881" cy="195" r="173"/><circle cx="881" cy="195" r="220"/>
+    <ellipse cx="872" cy="184" rx="340" ry="76" transform="rotate(-18 872 184)"/>
+  </g>
+  <circle cx="881" cy="195" r="151" fill="url(#glass)"/>
+  <g transform="translate(765 15) scale(.575)"><g id="presenter"/></g>
+  <g transform="translate(691 115) rotate(-13)">
+    <rect x="-40" y="-31" width="80" height="62" rx="17" fill="#132d8c" opacity=".5"/>
+    <rect x="-40" y="-35" width="80" height="62" rx="17" fill="url(#glass)" stroke="#bce3ff" stroke-opacity=".65"/>
+    <path d="M-9 -18Q-9 -21 -6 -20L16 -6Q19 -4 16 -2L-6 12Q-9 13 -9 10Z" fill="white"/>
+  </g>
+  <g transform="translate(1031 204) rotate(11)">
+    <rect x="-53" y="-24" width="106" height="52" rx="15" fill="#122b88" opacity=".5"/>
+    <rect x="-53" y="-28" width="106" height="52" rx="15" fill="url(#glass)" stroke="#cef5ff" stroke-opacity=".6"/>
+    <path d="M-36 -5v6M-29 -10v16M-22 -15v26M-15 -8v12M-8 -13v22M-1 -20v36M6 -11v18M13 -6v8M20 -13v22M27 -9v14M34 -5v6" stroke="#c6fffa" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+  <use href="#glint" x="750" y="46"/><use href="#glint" x="1067" y="77"/>
+  <use href="#glint" x="628" y="225"/>
+  <circle cx="678" cy="280" r="5" fill="#88f7ed"/><circle cx="1054" cy="58" r="3" fill="white"/>
+</svg>

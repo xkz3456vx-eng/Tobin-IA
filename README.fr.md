@@ -1,11 +1,11 @@
 # Tobin IA Vidéo Studio
 
-Application de bureau (macOS, Windows, Linux) qui fabrique **une vidéo animée 2D** à partir d'un sujet en français :
+Le studio propose deux modes de création sur macOS, Windows et Linux.
 
-1. **Claude Opus** écrit le scénario et le storyboard (JSON validé par `schemas/storyboard.schema.json`) ;
-2. vous **relisez et modifiez** le storyboard : narration, décors, poses, accessoires, et le « réalisateur » (Claude) pour retoucher une scène ;
-3. **ElevenLabs** lit la narration avec une **voix existante** de votre compte ; l'horodatage cale les lèvres et les sous-titres ;
-4. le moteur Rust dessine chaque image (personnage Tobin IA, décors, logo en filigrane) puis **FFmpeg** produit un **MP4 H.264/AAC** (9:16 ou 16:9) et un **.srt**.
+- **Animation 2D** transforme un sujet en français en scènes modifiables. Claude Opus prépare le scénario. Après relecture, le moteur Rust dessine le personnage, les décors et le logo. FFmpeg crée le MP4 H.264/AAC et les sous-titres SRT.
+- **Vidéo Wan 2.2** crée un seul plan d’environ cinq secondes à partir de votre description. Ce mode utilise ComfyUI sur votre ordinateur. Il ne nécessite aucun compte Claude.
+
+Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 
 L'application **ne publie rien** : pas de compte social, pas d'OAuth, pas de planification. Vous publiez vous-même le MP4.
 
@@ -58,14 +58,31 @@ cargo run --release -p studio-app              # interface
 
 ### Prendre en main le studio
 
-- **Essayer la démo** ouvre un exemple avec trois scènes et des enregistrements fournis. Cliquez sur **Ouvrir les 3 scènes**, puis sur **Créer la vidéo hors ligne**. Aucun compte n’est nécessaire. Les textes modifiés restent silencieux hors ligne.
-- **Créer ma vidéo** permet de décrire un sujet, de joindre des documents texte et de choisir le format et la durée. Le studio vous laisse relire les scènes avant de créer la vidéo.
+- **Essayer la démo** ouvre un exemple avec trois scènes et des enregistrements fournis. Cliquez sur **Créer la vidéo hors ligne**. Aucun compte n’est nécessaire. Les textes modifiés restent silencieux hors ligne.
+- **Créer ma vidéo → Animation 2D** permet de décrire un sujet, de joindre des documents texte et de choisir le format et la durée. Le studio vous laisse relire les scènes avant de créer la vidéo.
 - **Réglages** affiche deux guides courts dans **Scénario** et **Paramètres voix**. Cliquez sur **Ouvrir le guide du scénario** ou **Ouvrir le guide de la voix** pour suivre les étapes détaillées.
 - **Guide** reste disponible dans la barre latérale. Ouvrez **Premiers pas**, **Écrire le scénario** ou **Paramètres voix**. Les options avancées restent repliées.
 - **Scènes** permet de corriger les textes et de choisir les décors, les expressions et les mouvements. Une demande de réécriture à Claude peut être facturée.
 - **Aperçu et export** donne accès à la vidéo, à ses sous-titres et à la couverture. Les détails techniques et la consommation sont regroupés sous les actions.
 
 Au clavier, utilisez Tab et Maj + Tab pour déplacer le focus, puis Entrée ou Espace pour activer une commande. Agrandissez ou réduisez l’interface avec Ctrl et les touches + ou − (Commande sur Mac). Ctrl + 0 rétablit la taille initiale.
+
+### Connecter un serveur vocal local
+
+1. Dans **Paramètres voix**, choisissez **Avec un serveur vocal sur cet ordinateur**. Votre logiciel doit accepter les demandes au format OpenAI Audio Speech sans clé et renvoyer du WAV. Si vous choisissez un logiciel appelé VoiceStudio, vérifiez cette compatibilité dans sa documentation.
+2. Lancez le serveur. Avec une adresse comme `http://127.0.0.1:8000/v1/audio/speech`, entrez **8000** dans « Port local ». Le chemin par défaut est `/v1/audio/speech`. Modifiez-le dans les options avancées si nécessaire. N’insérez aucune clé dans ces champs.
+3. **Vérifier la connexion** contrôle uniquement que le port répond. Recopiez le nom du modèle installé et celui d’une voix existante que vous avez le droit d’utiliser. Choisissez **Enregistrer et revenir**.
+4. Le studio envoie le texte à lire lors de la création et réutilise les enregistrements déjà en cache. Les sous-titres sont répartis selon la durée du son. Si le serveur échoue, le studio affiche l’erreur sans basculer vers ElevenLabs.
+
+### Créer un plan avec Wan 2.2
+
+1. Installez une version récente de ComfyUI sur votre ordinateur et suivez le [guide officiel Wan 2.2](https://docs.comfy.org/tutorials/video/wan/wan2_2) pour **TI2V 5B**. Les trois fichiers requis sont indiqués dans **Réglages → Wan 2.2**. La génération peut nécessiter beaucoup de mémoire graphique.
+2. Démarrez ComfyUI. Dans **Réglages → Wan 2.2**, vérifiez le port (8188 par défaut), puis enregistrez les réglages. Le bouton de vérification teste le port sans charger les modèles.
+3. Dans un nouveau projet, choisissez **Sujet → Vidéo Wan 2.2**. Décrivez le mouvement, la lumière et le décor. Choisissez le format vertical ou horizontal. Le studio transmet la description à ComfyUI, sans les documents joints au parcours 2D.
+4. Ajoutez éventuellement une courte phrase à lire et choisissez sa voix. Vérifiez le service affiché avant de lancer la création. ElevenLabs consomme des crédits. Le calcul du plan peut prendre plusieurs minutes. **Annuler** arrête l’attente dans le studio. Pour arrêter le calcul en cours, utilisez la file de ComfyUI.
+5. Le MP4 comporte 121 images à 24 images par seconde (1280 × 704 ou 704 × 1280). Avec une narration, le studio ajoute le son AAC et un fichier SRT distinct. Si la voix dure plus longtemps, la dernière image reste affichée jusqu’à la fin.
+
+Les serveurs locaux et les modèles sont à installer séparément. Les tests automatisés simulent leurs réponses. Un essai avec les modèles réels reste à effectuer.
 
 ### Ligne de commande
 
@@ -79,7 +96,7 @@ tobin-studio voix                                                          # lis
 tobin-studio planche --out out/personnage.png                              # toutes les poses et expressions
 ```
 
-`generate` et `render` sans `--voix-test` font des **appels payants** (Claude, ElevenLabs).
+`generate` utilise Claude et peut être facturé. Pour la narration, `generate` et `render` respectent le mode hors ligne puis le serveur vocal local activé. Sinon ils utilisent ElevenLabs, qui consomme des crédits. `--voix-test` force le mode hors ligne pour la narration. Wan est disponible dans l’interface graphique.
 
 ## Personnaliser pour une autre entreprise (marque blanche)
 
@@ -146,7 +163,7 @@ La clé Anthropic est une clé de l'API Claude (console Anthropic), distincte d'
 
 - Rig : `assets/character/rig_base.svg` (référence fournie, inchangée). Le moteur reprend ses formes et couleurs, découpées en pièces articulées : 11 poses, 8 expressions, 5 bouches pour la synchro labiale, clignements, respiration.
 - Logo : `assets/brand/logo-tobin-ia.svg` (inchangé), en filigrane sur chaque image et en badge dans le coin.
-- Aucun générateur d'images ni de vidéos : tout est dessiné en SVG puis rendu par `resvg`.
+- Dans le mode 2D, tout est dessiné en SVG puis rendu par `resvg`.
 
 ## Tests
 
@@ -154,7 +171,7 @@ La clé Anthropic est une clé de l'API Claude (console Anthropic), distincte d'
 cargo test --workspace --release
 ```
 
-Ils couvrent la validation (12 JSON invalides refusés), le prompt système transmis à l'identique, les réparations et le refus de Claude (serveur simulé), ElevenLabs (décodage, 401/402/429, cache sans nouvel appel), les sous-titres, les visèmes, l'identité du personnage dans chaque pose, la présence du logo, le rendu déterministe, la démo MP4 9:16 et 16:9 contrôlée par FFprobe et l'annulation propre. Aucun test n'appelle les API réelles.
+Ils couvrent la validation (12 JSON invalides refusés), le prompt système transmis à l'identique, les réparations et le refus de Claude (serveur simulé), ElevenLabs (décodage, 401/402/429, cache sans nouvel appel), les sous-titres, les visèmes, l'identité du personnage dans chaque pose, la présence du logo, le rendu déterministe, la démo MP4 9:16 et 16:9 contrôlée par FFprobe et l'annulation propre. Les tests locaux vérifient également la requête vocale WAV, le suivi des tâches ComfyUI et l’assemblage du plan avec ou sans narration. Aucun test n’appelle les API réelles.
 
 ## Dépannage
 

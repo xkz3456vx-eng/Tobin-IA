@@ -1,7 +1,10 @@
 //! Desktop interface (eframe/egui), in French. Heavy work runs on background threads.
+mod design;
 mod guide;
 mod home;
 mod labels;
+mod wan;
+use design::{tabs, tool_title, Icon, MINT, VIOLET};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, TextureHandle, Vec2};
 use guide::Guide;
 use std::collections::HashMap;
@@ -23,14 +26,14 @@ use studio_render::raster;
 use studio_render::rig::Marks;
 use studio_render::scene::{logo_document, Composition};
 
-const NIGHT: Color32 = Color32::from_rgb(0x03, 0x07, 0x16);
-const NIGHT2: Color32 = Color32::from_rgb(0x07, 0x10, 0x33);
-const BORDER: Color32 = Color32::from_rgb(0x1B, 0x2A, 0x66);
-const TEXT: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF5);
-const MUTED: Color32 = Color32::from_rgb(0x99, 0xAA, 0xC6);
-const INPUT: Color32 = Color32::from_rgb(0x04, 0x0B, 0x24);
-const HOVER: Color32 = Color32::from_rgb(0x0D, 0x1A, 0x4D);
-const TEXT2: Color32 = Color32::from_rgb(0xA9, 0xB4, 0xD0);
+const NIGHT: Color32 = Color32::from_rgb(0x0c, 0x10, 0x1b);
+const NIGHT2: Color32 = Color32::from_rgb(0x15, 0x1b, 0x2a);
+const BORDER: Color32 = Color32::from_rgb(0x29, 0x32, 0x46);
+const TEXT: Color32 = Color32::from_rgb(0xf2, 0xf5, 0xfc);
+const MUTED: Color32 = Color32::from_rgb(0x96, 0xa4, 0xbf);
+const INPUT: Color32 = Color32::from_rgb(0x0d, 0x13, 0x21);
+const HOVER: Color32 = Color32::from_rgb(0x20, 0x2b, 0x42);
+const TEXT2: Color32 = Color32::from_rgb(0xb1, 0xbd, 0xd4);
 const OK: Color32 = Color32::from_rgb(0x52, 0xCE, 0x97);
 const WARN: Color32 = Color32::from_rgb(0xE8, 0xA3, 0x3D);
 const ERR: Color32 = Color32::from_rgb(0xFF, 0x82, 0x85);
@@ -44,7 +47,10 @@ fn rgb32(v: u32) -> Color32 {
 }
 
 fn blue() -> Color32 {
-    rgb32(PRIMARY.load(Ordering::Relaxed))
+    match PRIMARY.load(Ordering::Relaxed) {
+        0x0040FF => rgb32(0x365ce3),
+        color => rgb32(color),
+    }
 }
 
 fn cyan() -> Color32 {
@@ -53,14 +59,14 @@ fn cyan() -> Color32 {
 
 fn light_blue() -> Color32 {
     match PRIMARY.load(Ordering::Relaxed) {
-        0x0040FF => rgb32(0x7A9CFF),
+        0x0040FF => rgb32(0x91adff),
         _ => blue().lerp_to_gamma(Color32::WHITE, 0.48),
     }
 }
 
 fn dark_blue() -> Color32 {
     match PRIMARY.load(Ordering::Relaxed) {
-        0x0040FF => rgb32(0x001E9E),
+        0x0040FF => rgb32(0x2743ae),
         _ => blue().lerp_to_gamma(Color32::BLACK, 0.4),
     }
 }
@@ -121,6 +127,7 @@ pub fn run() -> std::result::Result<(), String> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
+    Home,
     Subject,
     Storyboard,
     Generation,
@@ -129,10 +136,41 @@ enum Screen {
     Guide,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum SettingsTab {
+    General,
+    Wan,
+    Brand,
+    Character,
+    Video,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Narrator {
+    Offline,
+    Eleven,
+    Local,
+}
+
+impl Narrator {
+    fn load(cfg: &Config) -> Self {
+        if cfg.elevenlabs.offline {
+            Self::Offline
+        } else if cfg.local_voice.enabled {
+            Self::Local
+        } else if cfg.elevenlabs.voice_id.trim().is_empty() {
+            Self::Offline
+        } else {
+            Self::Eleven
+        }
+    }
+}
+
 enum Msg {
     Storyboard(Result<(Storyboard, Usage)>),
     Scene(usize, Result<(Scene, Usage)>),
     Pipeline(Event),
+    Port(u16, bool),
     Finished(Result<Output>),
     Voices(Result<Vec<(String, String)>>),
 }
@@ -160,7 +198,8 @@ struct App {
     ffmpeg_ok: bool,
     guide: Guide,
     return_screen: Screen,
-    show_demo: bool,
+    settings_tab: SettingsTab,
+    cover: Option<TextureHandle>,
     // Subject screen
     doc_path: String,
     // Storyboard screen
@@ -180,7 +219,7 @@ struct App {
     // Settings
     key_input: [String; 2],
     voices: Vec<(String, String)>,
-    voice_test: bool,
+    narrator: Narrator,
     new_pron: (String, String),
     /// Character sheet pasted from ChatGPT or Gemini.
     character_sheet: String,
@@ -244,10 +283,10 @@ fn style(ctx: &egui::Context) {
         v.slider_trailing_fill = true;
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        v.widgets.inactive.weak_bg_fill = NIGHT2;
+        v.widgets.inactive.weak_bg_fill = rgb32(0x202a40);
         v.widgets.inactive.bg_fill = BORDER; // slider rails, checkbox and radio backgrounds
         v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, rgb32(0x394765));
         v.widgets.hovered.weak_bg_fill = HOVER;
         v.widgets.hovered.bg_fill = HOVER;
         v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
@@ -262,12 +301,12 @@ fn style(ctx: &egui::Context) {
             &mut v.widgets.noninteractive,
             &mut v.widgets.open,
         ] {
-            w.corner_radius = CornerRadius::same(10);
+            w.corner_radius = CornerRadius::same(8);
             w.expansion = 0.0;
         }
         v.window_corner_radius = CornerRadius::same(16);
-        s.spacing.item_spacing = Vec2::new(10.0, 10.0);
-        s.spacing.button_padding = Vec2::new(16.0, 8.0);
+        s.spacing.item_spacing = Vec2::new(12.0, 10.0);
+        s.spacing.button_padding = Vec2::new(14.0, 8.0);
         s.spacing.interact_size = Vec2::new(40.0, 34.0);
         s.spacing.icon_width = 20.0;
         s.spacing.icon_width_inner = 12.0;
@@ -344,7 +383,7 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 /// Card with a section title.
 fn section<R>(ui: &mut egui::Ui, heading: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let r = card(ui, |ui| {
-        title(ui, heading, 17.0);
+        title(ui, heading, 19.0);
         ui.add_space(4.0);
         add(ui)
     });
@@ -422,12 +461,12 @@ impl App {
         style(&cc.egui_ctx);
         let (w, h, rgba) = rgba_icon(&logo_document(&marks.logo_href, 96), 96);
         let ffmpeg_ok = Ff::locate(&cfg.paths).is_ok();
-        let voice_test = cfg.elevenlabs.offline || cfg.elevenlabs.voice_id.trim().is_empty();
+        let narrator = Narrator::load(&cfg);
         let mut app = Self {
             data_dir: cfg.data_dir(),
             cfg,
             project: Project::new(),
-            screen: Screen::Subject,
+            screen: Screen::Home,
             status: if ffmpeg_ok {
                 "Prêt.".into()
             } else {
@@ -445,7 +484,8 @@ impl App {
             ffmpeg_ok,
             guide: Guide::Overview,
             return_screen: Screen::Subject,
-            show_demo: true,
+            settings_tab: SettingsTab::General,
+            cover: None,
             doc_path: String::new(),
             selected: None,
             demand: String::new(),
@@ -460,7 +500,7 @@ impl App {
             last_output: None,
             key_input: Default::default(),
             voices: Vec::new(),
-            voice_test,
+            narrator,
             new_pron: Default::default(),
             character_sheet: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
@@ -470,7 +510,6 @@ impl App {
             marks,
         };
         app.refresh_status();
-        app.show_demo = !app.claude_ready();
         app
     }
 
@@ -509,6 +548,16 @@ impl App {
 
     fn handle(&mut self, msg: Msg, ctx: &egui::Context) {
         match msg {
+            Msg::Port(port, open) => {
+                self.busy = None;
+                if open {
+                    self.status = format!(
+                        "Connexion locale établie sur le port {port}. Modèles non vérifiés."
+                    );
+                } else {
+                    self.error=Some(format!("Aucune réponse sur le port {port}. Lancez le logiciel et vérifiez le port indiqué."));
+                }
+            }
             Msg::Storyboard(r) => {
                 self.awaiting_script = false;
                 self.busy = None;
@@ -605,6 +654,20 @@ impl App {
         }
     }
 
+    fn voice(&self) -> Result<Voice> {
+        if let Some(reason) = self.voice_issue() {
+            return Err(StudioError::Config(reason.into()));
+        }
+        match self.narrator {
+            Narrator::Offline => Ok(Voice::Test),
+            Narrator::Local => Ok(Voice::Local(self.cfg.local_voice.clone())),
+            Narrator::Eleven => Ok(Voice::ElevenLabs(ElevenLabs::new(
+                &self.cfg.elevenlabs,
+                secrets::get_key(KeyKind::ElevenLabs)?,
+            )?)),
+        }
+    }
+
     fn start_generation(&mut self, ctx: &egui::Context) {
         let Some(sb) = self.project.storyboard.clone() else {
             return;
@@ -613,19 +676,9 @@ impl App {
             self.error = Some(format!("Storyboard invalide : {}", errs.join(" ; ")));
             return;
         }
-        if let Some(reason) = self.voice_issue() {
-            self.error = Some(reason.into());
-            return;
-        }
-        let voice = if self.voice_test {
-            Voice::Test
-        } else {
-            match secrets::get_key(KeyKind::ElevenLabs)
-                .and_then(|k| ElevenLabs::new(&self.cfg.elevenlabs, k))
-            {
-                Ok(el) => Voice::ElevenLabs(el),
-                Err(e) => return self.fail(e),
-            }
+        let voice = match self.voice() {
+            Ok(v) => v,
+            Err(e) => return self.fail(e),
         };
         let ff = match Ff::locate(&self.cfg.paths) {
             Ok(ff) => ff,
@@ -709,154 +762,131 @@ impl App {
         self.logo = texture(ctx, "logo", w, h, &rgba);
         self.thumbs.clear();
         self.sheet = None;
+        self.cover = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(
             self.cfg.brand.product_name.clone(),
         ));
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
+            ui.add_space(3.0);
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(38.0)));
             ui.vertical(|ui| {
-                ui.add_space(1.0);
+                ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add(
                     egui::Label::new(
                         RichText::new(&self.cfg.brand.company_name)
-                            .font(title_font(18.0))
+                            .font(title_font(20.0))
                             .color(Color32::WHITE),
                     )
                     .truncate(),
                 );
-                ui.label(caption("Studio vidéo"));
+                ui.label(RichText::new("Studio vidéo").size(13.0).color(TEXT2));
             });
         });
-        ui.add_space(30.0);
-        ui.label(RichText::new("ÉTAPES").size(11.5).color(MUTED));
-        ui.add_space(2.0);
-        let has_sb = self.project.storyboard.is_some();
-        let items = [
-            (
-                Screen::Subject,
-                "Accueil",
-                true,
-                !self.project.subject.is_empty(),
-            ),
-            (Screen::Storyboard, "Scènes", has_sb, has_sb),
-            (
-                Screen::Generation,
-                "Génération",
-                !self.steps.is_empty(),
-                self.last_output.is_some(),
-            ),
-            (
-                Screen::Preview,
-                "Aperçu et export",
-                self.last_output.is_some(),
-                false,
-            ),
-        ];
-        for (n, (screen, label, enabled, done)) in items.into_iter().enumerate() {
-            self.nav(ui, screen, Some(n + 1), label, enabled, done);
-        }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.add_space(4.0);
+        ui.add_space(26.0);
+        ui.spacing_mut().item_spacing.y = 5.0;
+        self.nav(ui, Screen::Home, Icon::Home, "Accueil", true);
+        ui.add_space(18.0);
+        ui.horizontal(|ui| {
+            ui.add_space(9.0);
             ui.label(
-                RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
-                    .size(12.0)
+                RichText::new("CRÉATION")
+                    .font(title_font(11.5))
                     .color(MUTED),
             );
-            self.nav(ui, Screen::Settings, None, "Réglages", true, false);
-            self.nav(ui, Screen::Guide, None, "Guide", true, false);
+        });
+        ui.add_space(4.0);
+        self.nav(ui, Screen::Subject, Icon::Edit, "Sujet", true);
+        self.nav(
+            ui,
+            Screen::Storyboard,
+            Icon::Scenes,
+            "Scènes",
+            self.project.storyboard.is_some() && !self.project.wan,
+        );
+        self.nav(
+            ui,
+            Screen::Generation,
+            Icon::Film,
+            "Génération",
+            !self.steps.is_empty(),
+        );
+        self.nav(
+            ui,
+            Screen::Preview,
+            Icon::Export,
+            "Aperçu et export",
+            self.last_output.is_some(),
+        );
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            self.nav(ui, Screen::Settings, Icon::Settings, "Réglages", true);
+            self.nav(ui, Screen::Guide, Icon::Guide, "Guide", true);
+            ui.add_space(6.0);
+            ui.separator();
         });
     }
 
-    fn nav(
-        &mut self,
-        ui: &mut egui::Ui,
-        screen: Screen,
-        number: Option<usize>,
-        label: &str,
-        enabled: bool,
-        done: bool,
-    ) {
+    fn nav(&mut self, ui: &mut egui::Ui, screen: Screen, icon: Icon, label: &str, enabled: bool) {
         let active = self.screen == screen;
         let sense = if enabled {
             egui::Sense::click()
         } else {
             egui::Sense::hover()
         };
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), sense);
-        resp.widget_info(|| {
+        let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 43.0), sense);
+        r.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, active, label)
         });
         let p = ui.painter();
-        if resp.has_focus() {
+        if active {
+            p.rect_filled(rect, 9.0, blue().gamma_multiply(0.23));
+        } else if r.hovered() && enabled {
+            p.rect_filled(rect, 9.0, HOVER);
+        }
+        if r.has_focus() {
             p.rect_stroke(
                 rect,
-                10.0,
-                Stroke::new(2.0_f32, cyan()),
+                9.0,
+                Stroke::new(2.0_f32, light_blue()),
                 egui::StrokeKind::Inside,
             );
         }
-        if active {
-            p.rect_filled(rect, 10.0, blue().gamma_multiply(0.22));
-            p.rect_filled(
-                egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
-                2.0,
-                blue(),
-            );
-        } else if resp.hovered() && enabled {
-            p.rect_filled(rect, 10.0, Color32::from_white_alpha(8));
-        }
-        let c = egui::pos2(rect.min.x + 26.0, rect.center().y);
-        let (fill, mark) = match (number, done) {
-            (None, _) if screen == Screen::Guide => (Color32::TRANSPARENT, "?".to_owned()),
-            (None, _) => (Color32::TRANSPARENT, "⚙".to_owned()),
-            (Some(_), true) if !active => (dark_blue(), "✓".to_owned()),
-            (Some(n), _) => (
-                if active { blue() } else { Color32::TRANSPARENT },
-                n.to_string(),
-            ),
-        };
-        p.circle(
-            c,
-            12.0,
-            fill,
-            Stroke::new(
-                1.0_f32,
-                if active || done {
-                    Color32::TRANSPARENT
-                } else {
-                    BORDER
-                },
-            ),
-        );
-        let text_color = if active {
-            Color32::WHITE
+        let color = if active {
+            light_blue()
         } else if enabled {
-            TEXT2
+            TEXT
         } else {
             MUTED
         };
+        icon.paint(ui, rect.left_center() + Vec2::new(22.0, 0.0), 19.0, color);
         p.text(
-            c,
-            egui::Align2::CENTER_CENTER,
-            mark,
-            egui::FontId::proportional(13.0),
-            text_color,
-        );
-        p.text(
-            egui::pos2(rect.min.x + 50.0, rect.center().y),
+            rect.left_center() + Vec2::new(43.0, 0.0),
             egui::Align2::LEFT_CENTER,
             label,
-            egui::FontId::proportional(15.0),
-            text_color,
+            if active {
+                title_font(15.0)
+            } else {
+                egui::FontId::proportional(14.5)
+            },
+            color,
         );
-        if resp.clicked() {
+        if !enabled {
+            Icon::Lock.paint(ui, rect.right_center() - Vec2::new(13.0, 0.0), 13.0, MUTED);
+            r.on_hover_text(match screen {
+                Screen::Storyboard => "Ouvrez la démo ou préparez un scénario.",
+                Screen::Generation => "Lancez la création depuis vos scènes.",
+                _ => "L’aperçu sera disponible une fois la vidéo créée.",
+            });
+        } else if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             if screen == Screen::Guide {
                 self.open_guide(Guide::Overview);
             } else {
+                if screen == Screen::Settings && self.screen != screen {
+                    self.settings_tab = SettingsTab::General;
+                }
                 self.screen = screen;
             }
         }
@@ -864,74 +894,95 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
-            let name = self
-                .project
-                .storyboard
-                .as_ref()
-                .map(|s| s.title.clone())
-                .unwrap_or_else(|| "Nouveau projet".into());
-            let name_width = (ui.available_width() - 530.0).clamp(100.0, 320.0);
-            ui.vertical(|ui| {
-                ui.set_max_width(name_width);
-                ui.label(RichText::new("PROJET").size(11.0).color(MUTED));
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(name)
-                            .font(title_font(18.0))
-                            .color(Color32::WHITE),
-                    )
-                    .truncate(),
-                );
-            });
-            ui.add_space(8.0);
-            if ui.available_width() > 575.0 {
-                chip(ui, self.export_format.name(), blue());
-            }
-            let (state, color) = match (
-                &self.busy,
-                &self.error,
-                &self.project.storyboard,
-                &self.last_output,
-            ) {
-                (Some(_), _, _, _) => ("En cours", cyan()),
-                (_, Some(_), _, _) => ("Erreur", ERR),
-                (_, _, _, Some(_)) => ("Vidéo prête", OK),
-                (_, _, Some(_), _) => ("Scènes prêtes", light_blue()),
-                _ => ("Brouillon", MUTED),
+            let page = match self.screen {
+                Screen::Home => "Accueil",
+                Screen::Subject => "Sujet",
+                Screen::Storyboard => "Scènes",
+                Screen::Generation => "Génération",
+                Screen::Preview => "Aperçu et export",
+                Screen::Settings => "Réglages",
+                Screen::Guide => "Guide de démarrage",
             };
-            if ui.available_width() > 475.0 {
-                chip(ui, state, color);
-            }
+            let project = self.project.storyboard.as_ref();
+            let name = if self.project.wan {
+                "Wan 2.2"
+            } else {
+                project.map(|s| s.title.as_str()).unwrap_or("Studio vidéo")
+            };
+            let max = (ui.available_width() - 540.0).clamp(95.0, 295.0);
+            ui.add_sized(
+                [
+                    max.min(ui.fonts(|f| {
+                        f.layout_no_wrap(name.into(), egui::FontId::proportional(14.0), TEXT2)
+                            .size()
+                            .x
+                            + 2.0
+                    })),
+                    22.0,
+                ],
+                egui::Label::new(RichText::new(name).color(TEXT2).size(14.0)).truncate(),
+            );
+            ui.label(RichText::new("/").color(MUTED));
+            ui.label(RichText::new(page).font(title_font(15.0)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.available_width() > 335.0 && ui.button("Dossier du projet").clicked() {
-                    let dir = self.project.dir(&self.data_dir);
-                    let _ = std::fs::create_dir_all(&dir);
-                    open_path(&dir);
-                }
-                if ui
-                    .add_enabled(self.busy.is_none(), egui::Button::new("Nouveau projet"))
-                    .clicked()
+                if self.screen == Screen::Home
+                    && self.project.storyboard.is_none()
+                    && self.project.subject.is_empty()
+                    && self.project.clip_description.is_empty()
                 {
-                    self.open_project(Project::new());
-                    self.show_demo = !self.claude_ready();
-                    self.voice_test = self.cfg.elevenlabs.offline
-                        || self.cfg.elevenlabs.voice_id.trim().is_empty();
+                    if ui
+                        .add(egui::Button::image_and_text(
+                            Icon::Guide.image(ui, 17.0, TEXT2),
+                            "Guide de démarrage",
+                        ))
+                        .clicked()
+                    {
+                        self.open_guide(Guide::Overview);
+                    }
+                } else {
+                    if ui
+                        .add_enabled(
+                            self.busy.is_none(),
+                            egui::Button::image_and_text(
+                                Icon::Plus.image(ui, 17.0, Color32::WHITE),
+                                RichText::new("Nouveau projet").color(Color32::WHITE),
+                            )
+                            .fill(blue()),
+                        )
+                        .clicked()
+                    {
+                        self.open_project(Project::new());
+                    }
+                    if ui.available_width() > 188.0
+                        && ui
+                            .add(egui::Button::image_and_text(
+                                Icon::Folder.image(ui, 17.0, TEXT2),
+                                "Dossier du projet",
+                            ))
+                            .clicked()
+                    {
+                        let dir = self.project.dir(&self.data_dir);
+                        let _ = std::fs::create_dir_all(&dir);
+                        open_path(&dir);
+                    }
                 }
             });
         });
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        // Indicators are laid out first (right side) so a long status is truncated, not overlapped.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(caption(if self.ffmpeg_ok {
-                "Export disponible"
+            let (label, color) = if self.ffmpeg_ok {
+                ("Export disponible", OK)
             } else {
-                "Export indisponible"
-            }));
+                ("Export indisponible", WARN)
+            };
+            ui.label(RichText::new(label).size(12.5).color(TEXT2));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
+            ui.painter().circle_filled(rect.center(), 3.5, color);
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(b) = &self.busy {
-                    ui.spinner();
+                    ui.add(egui::Spinner::new().size(14.0));
                     ui.label(RichText::new(b).size(13.0).color(cyan()));
                 } else {
                     ui.add(
@@ -1078,7 +1129,7 @@ impl App {
         let mut changed = false;
         let mut comp = Composition::estimate(sb.clone(), self.export_format);
         comp.marks = self.marks.clone();
-        ui.label(RichText::new("VOS SCÈNES").size(11.5).color(MUTED));
+
         changed |= ui
             .add(
                 input(&mut sb.title)
@@ -1123,7 +1174,7 @@ impl App {
                 combo(ui, "export_format", &mut self.export_format, Format::ALL, Format::name);
                 if ui.button("Paramètres voix").clicked() { self.open_guide(Guide::Voice); }
                 let can = errors.is_empty() && self.busy.is_none() && self.ffmpeg_ok && self.voice_issue().is_none();
-                let label = if self.voice_test { "Créer la vidéo hors ligne" } else { "Créer avec ElevenLabs · payant" };
+                let label = match self.narrator {Narrator::Offline =>"Créer la vidéo hors ligne", Narrator::Local=>"Créer avec la voix locale", Narrator::Eleven=>"Créer avec ElevenLabs · payant" };
                 let r = primary(ui, can, label);
                 if r.clicked() {
                     self.project.storyboard = Some(sb.clone());
@@ -1142,7 +1193,9 @@ impl App {
                 ui.colored_label(WARN, "Export indisponible. Vérifiez FFmpeg dans Réglages, puis Vidéo et dossiers.");
             } else if let Some(reason) = self.voice_issue() {
                 ui.colored_label(WARN, reason);
-            } else if self.voice_test {
+            } else if self.narrator==Narrator::Local {
+                ui.label(caption("Seul le texte à lire est envoyé au serveur vocal local. Les sous-titres sont calés sur la durée du son."));
+            } else if self.narrator==Narrator::Offline {
                 ui.label(caption("Gratuit · les textes de la démo ont une voix enregistrée. Les nouveaux textes restent silencieux."));
             } else {
                 let chars: usize = sb.scenes.iter().map(|s| s.narration.chars().count()).sum();
@@ -1178,7 +1231,7 @@ impl App {
                         let dur = comp.timings[i].dur;
                         let selected = self.selected == Some(i);
                         ui.allocate_ui_with_layout(
-                            Vec2::new(280.0, 470.0),
+                            Vec2::new(290.0, 420.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
                                 egui::Frame::default()
@@ -1188,11 +1241,11 @@ impl App {
                                         if selected { blue() } else { BORDER },
                                     ))
                                     .corner_radius(CornerRadius::same(16))
-                                    .inner_margin(10.0)
+                                    .inner_margin(16.0)
                                     .show(ui, |ui| {
                                         ui.set_width(256.0);
                                         let size = if self.export_format == Format::Vertical {
-                                            Vec2::new(144.0, 256.0)
+                                            Vec2::new(108.0, 192.0)
                                         } else {
                                             Vec2::new(256.0, 144.0)
                                         };
@@ -1209,13 +1262,23 @@ impl App {
                                             }
                                         });
                                         ui.horizontal(|ui| {
-                                            chip(ui, &format!("{}", i + 1), blue());
-                                            chip(
+                                            title(
                                                 ui,
-                                                &format!("{dur:.1} s").replace('.', ","),
-                                                TEXT2,
+                                                &format!(
+                                                    "{:02}   {}",
+                                                    i + 1,
+                                                    labels::purpose(s.purpose)
+                                                ),
+                                                16.0,
                                             );
-                                            chip(ui, labels::purpose(s.purpose), light_blue());
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::Center),
+                                                |ui| {
+                                                    ui.label(caption(
+                                                        format!("{dur:.1} s").replace('.', ","),
+                                                    ));
+                                                },
+                                            );
                                         });
                                         let narr: String = s.narration.chars().take(120).collect();
                                         ui.label(
@@ -1226,47 +1289,38 @@ impl App {
                                             })
                                             .color(Color32::WHITE),
                                         );
-                                        ui.horizontal_wrapped(|ui| {
-                                            chip(ui, labels::preset(s.background.preset), TEXT2);
-                                            chip(ui, labels::pose(s.character.pose), TEXT2);
-                                            chip(
-                                                ui,
-                                                labels::expression(s.character.expression),
-                                                TEXT2,
-                                            );
-                                        });
-                                        ui.horizontal_wrapped(|ui| {
+                                        ui.add(
+                                            egui::Label::new(caption(format!(
+                                                "{}  ·  {}  ·  {}",
+                                                labels::preset(s.background.preset),
+                                                labels::pose(s.character.pose),
+                                                labels::expression(s.character.expression)
+                                            )))
+                                            .truncate(),
+                                        );
+                                        ui.horizontal(|ui| {
                                             if ui.button("Modifier").clicked() {
                                                 action = Some((i, "edit"));
                                             }
-                                            if ui
-                                                .small_button("Monter")
-                                                .on_hover_text("Monter")
-                                                .clicked()
-                                            {
-                                                action = Some((i, "up"));
-                                            }
-                                            if ui
-                                                .small_button("Descendre")
-                                                .on_hover_text("Descendre")
-                                                .clicked()
-                                            {
-                                                action = Some((i, "down"));
-                                            }
-                                            if ui
-                                                .small_button("Copie")
-                                                .on_hover_text("Dupliquer")
-                                                .clicked()
-                                            {
-                                                action = Some((i, "dup"));
-                                            }
-                                            if ui
-                                                .small_button("Supprimer")
-                                                .on_hover_text("Supprimer")
-                                                .clicked()
-                                            {
-                                                action = Some((i, "del"));
-                                            }
+                                            ui.menu_button("Actions", |ui| {
+                                                for (name, cmd, enabled) in [
+                                                    ("Monter", "up", i > 0),
+                                                    ("Descendre", "down", i + 1 < sb.scenes.len()),
+                                                    ("Dupliquer", "dup", sb.scenes.len() < 40),
+                                                    ("Supprimer", "del", sb.scenes.len() > 3),
+                                                ] {
+                                                    if ui
+                                                        .add_enabled(
+                                                            enabled,
+                                                            egui::Button::new(name),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        action = Some((i, cmd));
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                            });
                                         });
                                     });
                             },
@@ -1589,6 +1643,7 @@ impl App {
                                     Step::Validation => "Vérifier les scènes",
                                     Step::Voice => "Préparer la voix",
                                     Step::Narration => "Synchroniser le son et le texte",
+                                    Step::Frames if self.project.wan => "Créer le plan dans ComfyUI",
                                     Step::Frames => "Assembler les images",
                                     Step::Check => "Vérifier la vidéo",
                                 };
@@ -1617,19 +1672,13 @@ impl App {
                                 self.cancel.store(true, Ordering::Relaxed);
                             }
                         } else if self.steps.iter().any(|s| s.1 == StepState::Failed) {
-                            if primary_wide(
-                                ui,
-                                self.voice_issue().is_none(),
-                                if self.voice_test {
-                                    "Reprendre hors ligne"
-                                } else {
-                                    "Reprendre · ElevenLabs payant"
-                                },
-                            )
-                            .clicked()
-                            {
-                                self.start_generation(ctx);
-                            }
+                            if self.project.wan {
+                                if secondary_wide(ui,"Revenir au plan Wan").clicked(){self.screen=Screen::Subject;}
+                            } else if primary_wide(ui,self.voice_issue().is_none(),match self.narrator{
+                                Narrator::Offline=>"Reprendre hors ligne",
+                                Narrator::Local=>"Reprendre avec la voix locale",
+                                Narrator::Eleven=>"Reprendre · ElevenLabs payant",
+                            }).clicked(){self.start_generation(ctx);}
                         } else if self.last_output.is_some()
                             && primary_wide(ui, true, "Voir l'aperçu").clicked()
                         {
@@ -1658,7 +1707,7 @@ impl App {
                             );
                         }
                         None => {
-                            ui.label(caption("L'aperçu apparaît dès les premières images."));
+                            ui.label(caption(if self.project.wan {"L’aperçu apparaît à la fin du calcul. Annuler arrête l’attente dans le studio. Pour arrêter le calcul, utilisez la file de ComfyUI."}else{"L’aperçu apparaît dès les premières images."}));
                         }
                     });
                 });
@@ -1674,7 +1723,11 @@ impl App {
         page_header(
             ui,
             "Aperçu et export",
-            "Votre vidéo et ses sous-titres sont enregistrés sur cet ordinateur.",
+            if srt.exists() {
+                "Votre vidéo et ses sous-titres sont enregistrés sur cet ordinateur."
+            } else {
+                "Votre vidéo est enregistrée sur cet ordinateur."
+            },
         );
         egui::ScrollArea::vertical().show(ui, |ui| {
         ui.columns(2, |cols| {
@@ -1712,17 +1765,19 @@ impl App {
                             Err(e) => self.error = Some(e.to_string()),
                         }
                     }
-                    if secondary_wide(ui, "Modifier les scènes").clicked() {
+                    if self.project.wan {
+                        if secondary_wide(ui, "Modifier mon plan").clicked(){self.screen=Screen::Subject;}
+                    } else if secondary_wide(ui, "Modifier les scènes").clicked() {
                         self.screen = Screen::Storyboard;
                     }
                 });
                 section(ui, "Votre vidéo", |ui| {
                     ui.label(format!("{:.1} s · {} × {} pixels", probe.duration, probe.width, probe.height).replace('.', ","));
-                    for file in [&mp4, &srt] {
+                    for file in [&mp4, &srt].into_iter().filter(|p|p.exists()) {
                         ui.add(egui::Label::new(file.file_name().unwrap_or_default().to_string_lossy()).wrap());
                     }
                     ui.collapsing("Détails techniques et consommation", |ui| {
-                        ui.label(format!("{} + {}", probe.video_codec, probe.audio_codec));
+                        ui.label(if probe.audio_codec.is_empty(){format!("{} · sans son",probe.video_codec)}else{format!("{} + {}", probe.video_codec, probe.audio_codec)});
                         if let Ok(m) = std::fs::metadata(&mp4) {
                             ui.label(format!("{:.1} Mo", m.len() as f64 / 1_048_576.0).replace('.', ","));
                         }
@@ -1829,6 +1884,7 @@ impl App {
                 .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")))
         });
         if let Some(p) = dropped_svg {
+            self.settings_tab = SettingsTab::Brand;
             self.cfg.brand.logo_svg = p.display().to_string();
         }
         ui.horizontal(|ui| {
@@ -1844,25 +1900,110 @@ impl App {
                 }
             });
         });
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(880.0));
-            section(ui, "Scénario", |ui| {
-                ui.label("Claude Opus transforme votre idée en scènes. Pour essayer le studio sans compte, ouvrez la démo depuis l’accueil.");
-                ui.label(caption("Pour écrire votre propre scénario, utilisez une clé personnelle fournie par Anthropic ou connectez-vous avec Claude Code si ce programme est déjà installé."));
-                if ui.button("Ouvrir le guide du scénario").clicked() {
-                    self.open_guide(Guide::Script);
+        ui.add_space(12.0);
+        tabs(
+            ui,
+            &mut self.settings_tab,
+            &[
+                (SettingsTab::General, "Scénario et voix"),
+                (SettingsTab::Wan, "Wan 2.2"),
+                (SettingsTab::Brand, "Identité visuelle"),
+                (SettingsTab::Character, "Personnage"),
+                (SettingsTab::Video, "Vidéo et dossiers"),
+            ],
+        );
+        egui::ScrollArea::vertical()
+            .id_salt(self.settings_tab)
+            .show(ui, |ui| match self.settings_tab {
+                SettingsTab::General => self.general_settings(ui),
+                SettingsTab::Wan => self.wan_settings(ui),
+                SettingsTab::Brand => self.brand_settings(ui),
+                SettingsTab::Video => self.video_settings(ui),
+                SettingsTab::Character => self.character_settings(ui, ctx),
+            });
+    }
+
+    fn general_settings(&mut self, ui: &mut egui::Ui) {
+        let options = [
+            (Icon::Edit, "Scénario", light_blue(), "Claude Opus transforme votre idée en scènes. Utilisez une clé personnelle Anthropic ou connectez-vous avec Claude Code si vous l’avez déjà installé.", "Ouvrir le guide du scénario", Guide::Script),
+            (Icon::Voice, "Paramètres voix", MINT, "Créez une vidéo sans voix, choisissez une voix ElevenLabs avec vos crédits ou connectez un serveur vocal sur votre ordinateur. Le guide explique chaque option.", "Ouvrir le guide de la voix", Guide::Voice),
+        ];
+        let wide = ui.available_width() >= 730.0;
+        let mut option = |ui: &mut egui::Ui, i: usize| {
+            let (icon, label, tint, hint, action, tab) = options[i];
+            card(ui, |ui| {
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    tool_title(ui, icon, label, tint);
+                    let text = ui.label(RichText::new(hint).color(TEXT2));
+                    if wide {
+                        ui.add_space((68.0 - text.rect.height()).max(0.0));
+                    }
+                    let state = match tab {
+                        Guide::Script if self.claude_ready() => "Accès Claude configuré",
+                        Guide::Script => "Accès à configurer",
+                        _ => match self.narrator {
+                            Narrator::Offline => "Mode hors ligne",
+                            Narrator::Local => "Serveur vocal local",
+                            Narrator::Eleven => "Voix ElevenLabs",
+                        },
+                    };
+                    ui.horizontal(|ui| chip(ui, state, tint));
+                    if secondary_wide(ui, action).clicked() {
+                        self.open_guide(tab);
+                    }
+                });
+            });
+        };
+        if wide {
+            ui.columns(2, |cols| {
+                option(&mut cols[0], 0);
+                option(&mut cols[1], 1);
+            });
+        } else {
+            option(ui, 0);
+            option(ui, 1);
+        }
+        ui.add_space(8.0);
+        section(ui, "Prononciations", |ui| {
+            ui.label(caption("Si la voix prononce mal un mot, indiquez son orthographe puis la façon de le lire. Par exemple, saisissez « n8n » puis « n huit n » et cliquez sur « Ajouter »."));
+            let mut remove = None;
+            for (k, v) in &self.cfg.pronunciations {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("« {k} » se dit « {v} »"));
+                    if ui.small_button("Retirer").clicked() {
+                        remove = Some(k.clone());
+                    }
+                });
+            }
+            if let Some(k) = remove {
+                self.cfg.pronunciations.remove(&k);
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    input(&mut self.new_pron.0)
+                        .hint_text("mot écrit")
+                        .desired_width(140.0),
+                );
+                ui.add(
+                    input(&mut self.new_pron.1)
+                        .hint_text("se prononce")
+                        .desired_width(180.0),
+                );
+                if ui.button("Ajouter").clicked() && !self.new_pron.0.is_empty() {
+                    let (k, v) = std::mem::take(&mut self.new_pron);
+                    self.cfg.pronunciations.insert(k, v);
                 }
             });
-            section(ui, "Paramètres voix", |ui| {
-                ui.label("Hors ligne, la démo utilise les voix enregistrées. Vos propres textes restent silencieux.");
-                ui.label(caption("Pour faire lire votre texte, connectez votre compte ElevenLabs, puis cliquez sur « Afficher mes voix » et choisissez une voix autorisée. La narration utilise vos crédits."));
-                if ui.button("Ouvrir le guide de la voix").clicked() {
-                    self.open_guide(Guide::Voice);
-                }
-            });
-            section(ui, "Marque et entreprise", |ui| {
-                ui.label(caption("Personnalisez votre nom, votre logo, les couleurs de la vidéo et la tenue du personnage."));
-                egui::Grid::new("brand_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+        });
+    }
+
+    fn brand_settings(&mut self, ui: &mut egui::Ui) {
+        section(ui, "Marque et entreprise", |ui| {
+            ui.label(caption("Personnalisez votre nom, votre logo, les couleurs de la vidéo et la tenue du personnage."));
+            egui::Grid::new("brand_grid")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
                     ui.label("Nom de l'entreprise");
                     ui.add(input(&mut self.cfg.brand.company_name).desired_width(360.0));
                     ui.end_row();
@@ -1870,140 +2011,193 @@ impl App {
                     ui.add(input(&mut self.cfg.brand.product_name).desired_width(360.0));
                     ui.end_row();
                     ui.label("Texte sur la tenue");
-                    ui.add(input(&mut self.cfg.brand.uniform_text).char_limit(24).desired_width(360.0));
+                    ui.add(
+                        input(&mut self.cfg.brand.uniform_text)
+                            .char_limit(24)
+                            .desired_width(360.0),
+                    );
                     ui.end_row();
                     ui.label("Logo (fichier SVG)");
                     ui.horizontal(|ui| {
-                        ui.add(input(&mut self.cfg.brand.logo_svg).hint_text("vide = logo d'origine").desired_width(300.0));
+                        ui.add(
+                            input(&mut self.cfg.brand.logo_svg)
+                                .hint_text("vide = logo d'origine")
+                                .desired_width(300.0),
+                        );
                         ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(34.0)));
                     });
                     ui.end_row();
                 });
-                ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Logo, texte et couleurs s'appliquent à l'enregistrement."));
-                ui.add_space(6.0);
-                ui.label(RichText::new("Couleurs et tenue").strong());
-                egui::Grid::new("colours_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+            ui.label(caption("Glissez un fichier .svg sur la fenêtre pour le choisir comme logo. Logo, texte et couleurs s'appliquent à l'enregistrement."));
+            ui.add_space(6.0);
+            ui.label(RichText::new("Couleurs et tenue").strong());
+            egui::Grid::new("colours_grid")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
                     let b = &mut self.cfg.brand;
-                    colour_row(ui, "Couleur principale (boutons, pastilles, décors)", &mut b.color_primary);
-                    colour_row(ui, "Couleur d'accent (mot en cours des sous-titres)", &mut b.color_accent);
+                    colour_row(
+                        ui,
+                        "Couleur principale (boutons, pastilles, décors)",
+                        &mut b.color_primary,
+                    );
+                    colour_row(
+                        ui,
+                        "Couleur d'accent (mot en cours des sous-titres)",
+                        &mut b.color_accent,
+                    );
                     colour_row(ui, "Veste du personnage", &mut b.uniform_jacket);
                     colour_row(ui, "Bandes et poignets", &mut b.uniform_trim);
                     colour_row(ui, "Pantalon", &mut b.uniform_pants);
                     colour_row(ui, "Chaussures", &mut b.uniform_shoes);
                 });
-                if ui.small_button("Rétablir les couleurs Tobin IA").clicked() {
-                    let d = studio_core::config::Brand::default();
-                    let b = &mut self.cfg.brand;
-                    (b.color_primary, b.color_accent) = (d.color_primary, d.color_accent);
-                    (b.uniform_jacket, b.uniform_trim, b.uniform_pants, b.uniform_shoes) = (d.uniform_jacket, d.uniform_trim, d.uniform_pants, d.uniform_shoes);
-                }
-                ui.collapsing("Informations sur l’entreprise pour le scénario", |ui| {
-                    let facts = &mut self.cfg.brand.facts;
-                    if facts.is_empty() {
-                        if ui.button("Personnaliser les informations").clicked() {
-                            *facts = studio_core::BRAND_FACTS.to_owned();
-                        }
-                    } else {
-                        ui.add(egui::TextEdit::multiline(facts).desired_rows(8).desired_width(f32::INFINITY).margin(egui::Margin::same(10)));
-                        if ui.button("Rétablir les informations d’origine").clicked() {
-                            facts.clear();
-                        }
+            if ui.small_button("Rétablir les couleurs Tobin IA").clicked() {
+                let d = studio_core::config::Brand::default();
+                let b = &mut self.cfg.brand;
+                (b.color_primary, b.color_accent) = (d.color_primary, d.color_accent);
+                (
+                    b.uniform_jacket,
+                    b.uniform_trim,
+                    b.uniform_pants,
+                    b.uniform_shoes,
+                ) = (
+                    d.uniform_jacket,
+                    d.uniform_trim,
+                    d.uniform_pants,
+                    d.uniform_shoes,
+                );
+            }
+            ui.collapsing("Informations sur l’entreprise pour le scénario", |ui| {
+                let facts = &mut self.cfg.brand.facts;
+                if facts.is_empty() {
+                    if ui.button("Personnaliser les informations").clicked() {
+                        *facts = studio_core::BRAND_FACTS.to_owned();
                     }
-                });
-                if self.cfg.brand.system_prompt() != studio_core::claude::SYSTEM_PROMPT {
-                    ui.label("Les anciennes consignes personnalisées empêchent la création de scènes avec Claude Opus.");
-                    if ui.button("Rétablir les consignes d’origine").clicked() {
-                        self.cfg.brand.system_prompt.clear();
+                } else {
+                    ui.add(
+                        egui::TextEdit::multiline(facts)
+                            .desired_rows(8)
+                            .desired_width(f32::INFINITY)
+                            .margin(egui::Margin::same(10)),
+                    );
+                    if ui.button("Rétablir les informations d’origine").clicked() {
+                        facts.clear();
                     }
                 }
             });
-            section(ui, "Prononciations", |ui| {
-                ui.label(caption("Si la voix prononce mal un mot, indiquez son orthographe puis la façon de le lire. Par exemple, saisissez « n8n » puis « n huit n » et cliquez sur « Ajouter »."));
-                let mut remove = None;
-                for (k, v) in &self.cfg.pronunciations {
-                    ui.horizontal(|ui| {
-                        ui.label(format!("« {k} » se dit « {v} »"));
-                        if ui.small_button("Retirer").clicked() {
-                            remove = Some(k.clone());
-                        }
-                    });
+            if self.cfg.brand.system_prompt() != studio_core::claude::SYSTEM_PROMPT {
+                ui.label("Les anciennes consignes personnalisées empêchent la création de scènes avec Claude Opus.");
+                if ui.button("Rétablir les consignes d’origine").clicked() {
+                    self.cfg.brand.system_prompt.clear();
                 }
-                if let Some(k) = remove {
-                    self.cfg.pronunciations.remove(&k);
-                }
-                ui.horizontal(|ui| {
-                    ui.add(input(&mut self.new_pron.0).hint_text("mot écrit").desired_width(140.0));
-                    ui.add(input(&mut self.new_pron.1).hint_text("se prononce").desired_width(180.0));
-                    if ui.button("Ajouter").clicked() && !self.new_pron.0.is_empty() {
-                        let (k, v) = std::mem::take(&mut self.new_pron);
-                        self.cfg.pronunciations.insert(k, v);
-                    }
-                });
-            });
-            section(ui, "Vidéo et dossiers", |ui| {
-                ui.checkbox(&mut self.cfg.video.subtitles_burned_in, "Sous-titres incrustés dans l'image (le .srt est toujours exporté)");
-                ui.checkbox(&mut self.cfg.video.loudnorm, "Normaliser le volume");
-                egui::Grid::new("paths_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+            }
+        });
+    }
+
+    fn video_settings(&mut self, ui: &mut egui::Ui) {
+        section(ui, "Vidéo et dossiers", |ui| {
+            ui.checkbox(
+                &mut self.cfg.video.subtitles_burned_in,
+                "Sous-titres incrustés dans l'image (le .srt est toujours exporté)",
+            );
+            ui.checkbox(&mut self.cfg.video.loudnorm, "Normaliser le volume");
+            egui::Grid::new("paths_grid")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
                     ui.label("FFmpeg");
-                    ui.add(input(&mut self.cfg.paths.ffmpeg).hint_text("vide = version incluse ou PATH").desired_width(360.0));
+                    ui.add(
+                        input(&mut self.cfg.paths.ffmpeg)
+                            .hint_text("vide = version incluse ou PATH")
+                            .desired_width(360.0),
+                    );
                     ui.end_row();
                     ui.label("FFprobe");
-                    ui.add(input(&mut self.cfg.paths.ffprobe).hint_text("vide = version incluse ou PATH").desired_width(360.0));
+                    ui.add(
+                        input(&mut self.cfg.paths.ffprobe)
+                            .hint_text("vide = version incluse ou PATH")
+                            .desired_width(360.0),
+                    );
                     ui.end_row();
                     kv(ui, "Projets et cache", self.data_dir.display().to_string());
                     if let Some(p) = Config::path() {
                         kv(ui, "Configuration", p.display().to_string());
                     }
                 });
+        });
+    }
+
+    fn character_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        section(ui, "Personnage ou mascotte", |ui| {
+            ui.label(caption("Créez votre propre personnage : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions sur l'entreprise et la mascotte, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
+            ui.horizontal_wrapped(|ui| {
+                if primary(ui, true, "Copier le prompt pour ChatGPT ou Gemini").clicked() {
+                    ctx.copy_text(studio_core::CHARACTER_PROMPT.to_owned());
+                    self.status = "Prompt copié : collez-le dans ChatGPT ou Gemini.".into();
+                }
+                if ui.button("Rétablir le personnage Tobin IA").clicked() {
+                    self.cfg.brand.character = Default::default();
+                    let d = studio_core::config::Brand::default();
+                    let b = &mut self.cfg.brand;
+                    (
+                        b.uniform_jacket,
+                        b.uniform_trim,
+                        b.uniform_pants,
+                        b.uniform_shoes,
+                    ) = (
+                        d.uniform_jacket,
+                        d.uniform_trim,
+                        d.uniform_pants,
+                        d.uniform_shoes,
+                    );
+                    self.apply_brand(ctx);
+                }
             });
-            section(ui, "Personnage ou mascotte", |ui| {
-                ui.label(caption("Créez votre propre personnage : copiez le prompt, collez-le dans ChatGPT ou Gemini, répondez à ses questions sur l'entreprise et la mascotte, puis collez ici la fiche JSON qu'il vous donne. Le personnage reste animé (poses, expressions, lèvres)."));
-                ui.horizontal(|ui| {
-                    if primary(ui, true, "Copier le prompt pour ChatGPT ou Gemini").clicked() {
-                        ctx.copy_text(studio_core::CHARACTER_PROMPT.to_owned());
-                        self.status = "Prompt copié : collez-le dans ChatGPT ou Gemini.".into();
-                    }
-                    if ui.button("Rétablir le personnage Tobin IA").clicked() {
-                        self.cfg.brand.character = Default::default();
-                        let d = studio_core::config::Brand::default();
-                        let b = &mut self.cfg.brand;
-                        (b.uniform_jacket, b.uniform_trim, b.uniform_pants, b.uniform_shoes) = (d.uniform_jacket, d.uniform_trim, d.uniform_pants, d.uniform_shoes);
-                        self.apply_brand(ctx);
-                    }
-                });
-                egui::CollapsingHeader::new("Voir le prompt").show(ui, |ui| {
-                    ui.label(RichText::new(studio_core::CHARACTER_PROMPT).monospace().color(TEXT2));
-                });
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.character_sheet)
-                        .desired_rows(6)
-                        .desired_width(f32::INFINITY)
-                        .margin(egui::Margin::same(10))
-                        .hint_text("Collez ici la fiche JSON donnée par ChatGPT ou Gemini"),
+            egui::CollapsingHeader::new("Voir le prompt").show(ui, |ui| {
+                ui.label(
+                    RichText::new(studio_core::CHARACTER_PROMPT)
+                        .monospace()
+                        .color(TEXT2),
                 );
-                let can = !self.character_sheet.trim().is_empty();
-                if ui.add_enabled(can, egui::Button::new("Appliquer la fiche")).clicked() {
-                    match studio_core::config::CharacterSheet::parse(&self.character_sheet) {
-                        Ok(sheet) => {
-                            sheet.apply(&mut self.cfg.brand);
-                            self.apply_brand(ctx);
-                            self.character_sheet.clear();
-                            self.status = "Personnage appliqué : vérifiez l'aperçu, puis « Enregistrer les réglages ».".into();
-                        }
-                        Err(e) => self.error = Some(format!("Fiche du personnage refusée : {e}")),
-                    }
-                }
-                ui.add_space(6.0);
-                if self.sheet.is_none() {
-                    if let Ok(rgba) = raster::render(&studio_render::rig::sheet_svg(&self.marks), 770, 600) {
-                        self.sheet = Some(texture(ctx, "sheet", 770, 600, &rgba));
-                    }
-                }
-                if let Some(t) = &self.sheet {
-                    let w = ui.available_width().min(770.0);
-                    ui.add(egui::Image::new(t).fit_to_exact_size(Vec2::new(w, w * 600.0 / 770.0)).corner_radius(10));
-                }
             });
+            ui.add(
+                egui::TextEdit::multiline(&mut self.character_sheet)
+                    .desired_rows(6)
+                    .desired_width(f32::INFINITY)
+                    .margin(egui::Margin::same(10))
+                    .hint_text("Collez ici la fiche JSON donnée par ChatGPT ou Gemini"),
+            );
+            let can = !self.character_sheet.trim().is_empty();
+            if ui
+                .add_enabled(can, egui::Button::new("Appliquer la fiche"))
+                .clicked()
+            {
+                match studio_core::config::CharacterSheet::parse(&self.character_sheet) {
+                    Ok(sheet) => {
+                        sheet.apply(&mut self.cfg.brand);
+                        self.apply_brand(ctx);
+                        self.character_sheet.clear();
+                        self.status = "Personnage appliqué : vérifiez l'aperçu, puis « Enregistrer les réglages ».".into();
+                    }
+                    Err(e) => self.error = Some(format!("Fiche du personnage refusée : {e}")),
+                }
+            }
+            ui.add_space(6.0);
+            if self.sheet.is_none() {
+                if let Ok(rgba) =
+                    raster::render(&studio_render::rig::sheet_svg(&self.marks), 770, 600)
+                {
+                    self.sheet = Some(texture(ctx, "sheet", 770, 600, &rgba));
+                }
+            }
+            if let Some(t) = &self.sheet {
+                let w = ui.available_width().min(770.0);
+                ui.add(
+                    egui::Image::new(t)
+                        .fit_to_exact_size(Vec2::new(w, w * 600.0 / 770.0))
+                        .corner_radius(10),
+                );
+            }
         });
     }
 }
@@ -2017,17 +2211,17 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
         egui::SidePanel::left("nav")
-            .exact_width(240.0)
+            .exact_width(223.0)
             .resizable(false)
             .frame(
                 egui::Frame::default()
-                    .fill(NIGHT2)
+                    .fill(rgb32(0x101624))
                     .stroke(Stroke::new(1.0_f32, BORDER))
                     .inner_margin(egui::Margin::symmetric(14, 18)),
             )
             .show(ctx, |ui| self.sidebar(ui));
         egui::TopBottomPanel::top("top")
-            .exact_height(68.0)
+            .exact_height(64.0)
             .frame(
                 egui::Frame::default()
                     .fill(NIGHT)
@@ -2056,7 +2250,7 @@ impl eframe::App for App {
                     self.key_input.iter_mut().for_each(String::clear);
                 }
                 match self.screen {
-                    Screen::Subject => self.subject_screen(ui, ctx),
+                    Screen::Home | Screen::Subject => self.subject_screen(ui, ctx),
                     Screen::Storyboard => self.storyboard_screen(ui, ctx),
                     Screen::Generation => self.generation_screen(ui, ctx),
                     Screen::Preview => self.preview_screen(ui, ctx),

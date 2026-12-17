@@ -59,7 +59,14 @@ impl App {
     }
 
     pub(super) fn voice_issue(&self) -> Option<&'static str> {
-        voice_issue(self.voice_test, self.keys[1], &self.cfg.elevenlabs.voice_id)
+        if self.narrator == Narrator::Local {
+            return self.cfg.local_voice.issue();
+        }
+        voice_issue(
+            self.narrator == Narrator::Offline,
+            self.keys[1],
+            &self.cfg.elevenlabs.voice_id,
+        )
     }
 
     pub(super) fn guide_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -75,23 +82,27 @@ impl App {
             }
         });
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.guide, Guide::Overview, "Premiers pas");
-            ui.selectable_value(&mut self.guide, Guide::Script, "1. Écrire le scénario");
-            ui.selectable_value(&mut self.guide, Guide::Voice, "2. Paramètres voix");
-        });
-        ui.add_space(8.0);
+        tabs(
+            ui,
+            &mut self.guide,
+            &[
+                (Guide::Overview, "Premiers pas"),
+                (Guide::Script, "1. Écrire le scénario"),
+                (Guide::Voice, "2. Paramètres voix"),
+            ],
+        );
         if self.guide != Guide::Script || self.cfg.claude.connection != Connection::Api {
             self.key_input[0].clear();
         }
-        if self.guide != Guide::Voice || self.voice_test {
+        if self.guide != Guide::Voice || self.narrator != Narrator::Eleven {
             self.key_input[1].clear();
         }
         if self.guide != Guide::Overview {
             egui::TopBottomPanel::bottom("guide_actions").frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0,8))).show_inside(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if primary(ui, self.busy.is_none() && self.key_input.iter().all(String::is_empty), "Enregistrer et revenir").clicked() {
-                        self.cfg.elevenlabs.offline = self.voice_test;
+                        self.cfg.elevenlabs.offline = self.narrator==Narrator::Offline;
+                        self.cfg.local_voice.enabled=self.narrator==Narrator::Local;
                         match self.cfg.save() {
                             Ok(()) => {
                                 self.refresh_status();
@@ -117,21 +128,24 @@ impl App {
             match self.guide {
                 Guide::Overview => {
                     section(ui, "Vous voulez simplement essayer ?", |ui| {
-                        ui.label("Depuis l’accueil, choisissez « Essayer la démo », puis « Ouvrir les 3 scènes ». Le texte et la voix sont déjà fournis.");
+                        ui.label("Depuis l’accueil, cliquez sur « Essayer la démo » pour ouvrir les trois scènes. Le texte et la voix sont déjà fournis.");
                         ui.label("Relisez les scènes et cliquez sur « Créer la vidéo hors ligne ». Vous retrouverez la vidéo et ses sous-titres dans « Aperçu et export ».");
                         if primary(ui, self.busy.is_none(), "Découvrir la démo").clicked() {
-                            self.show_demo = true;
-                            self.screen = Screen::Subject;
+                            self.open_demo();
                         }
                     });
-                    section(ui, "Pour créer votre propre vidéo", |ui| {
+                    section(ui, "Pour créer une animation 2D", |ui| {
                         ui.label("1. Claude Opus transforme votre idée en scènes. Choisissez comment y accéder, puis décrivez votre sujet en une ou deux phrases.");
-                        ui.label("2. Relisez le texte de chaque scène. Pour le faire lire à voix haute, choisissez une voix existante chez ElevenLabs. Vous pouvez aussi garder une vidéo silencieuse.");
+                        ui.label("2. Relisez le texte de chaque scène. Pour le faire lire à voix haute, choisissez une voix existante chez ElevenLabs ou sur votre serveur vocal. Vous pouvez aussi garder une vidéo silencieuse.");
                         ui.label("3. Créez la vidéo et ouvrez son dossier. Vous y trouverez le film (.mp4) et les sous-titres (.srt).");
                         if primary(ui, true, "Choisir mon accès à Claude").clicked() {
-                            self.show_demo = false;
+                            if self.return_screen == Screen::Home { self.return_screen = Screen::Subject; }
                             self.guide = Guide::Script;
                         }
+                    });
+                    section(ui,"Pour créer un plan avec Wan 2.2",|ui|{
+                        ui.label("Ouvrez Sujet, choisissez Vidéo Wan 2.2 et décrivez ce que la caméra doit filmer. Le calcul se fait avec ComfyUI sur votre ordinateur.");
+                        if ui.button("Configurer Wan 2.2").clicked(){self.settings_tab=SettingsTab::Wan;self.screen=Screen::Settings;}
                     });
                     ui.label(caption("Au clavier, utilisez Tab et Maj + Tab pour vous déplacer, puis Entrée ou Espace pour choisir. Ctrl + + et Ctrl + − changent la taille de l’interface (Commande sur Mac)."));
                 }
@@ -233,19 +247,59 @@ impl App {
     fn voice_guide(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         section(ui, "Qui lira votre texte ?", |ui| {
             ui.radio_value(
-                &mut self.voice_test,
-                true,
+                &mut self.narrator,
+                Narrator::Offline,
                 "Hors ligne · gratuit, sans compte",
             );
             ui.radio_value(
-                &mut self.voice_test,
-                false,
+                &mut self.narrator,
+                Narrator::Eleven,
                 "Avec une voix de mon compte ElevenLabs",
             );
+            ui.radio_value(
+                &mut self.narrator,
+                Narrator::Local,
+                "Avec un serveur vocal sur cet ordinateur",
+            );
             ui.separator();
-            if self.voice_test {
+            if self.narrator == Narrator::Local {
+                ui.label("1. Lancez votre logiciel de voix. Pour VoiceStudio ou un autre outil, vérifiez qu’il propose une connexion compatible OpenAI Audio Speech avec sortie WAV, sans clé.");
+                ui.label("2. Recopiez les indications de votre logiciel. Le port est le nombre après 127.0.0.1. Si nécessaire, modifiez le chemin dans les options avancées.");
+                self.port(ui, false);
+                let local = &mut self.cfg.local_voice;
+                ui.columns(2, |cols| {
+                    let label = cols[0].label("Modèle de voix");
+                    cols[0]
+                        .add(
+                            input(&mut local.model)
+                                .hint_text("Nom du modèle installé")
+                                .desired_width(f32::INFINITY),
+                        )
+                        .labelled_by(label.id);
+                    let label = cols[1].label("Voix existante");
+                    cols[1]
+                        .add(
+                            input(&mut local.voice)
+                                .hint_text("Nom ou identifiant autorisé")
+                                .desired_width(f32::INFINITY),
+                        )
+                        .labelled_by(label.id);
+                });
+                ui.collapsing("Chemin du service · avancé", |ui| {
+                    let label = ui.label("Chemin seul, sans clé");
+                    ui.add(input(&mut local.path).hint_text("/v1/audio/speech"))
+                        .labelled_by(label.id);
+                });
+                if let Some(reason) = local.issue() {
+                    ui.colored_label(WARN, reason);
+                } else {
+                    ui.label(caption("Seul le texte à lire sera transmis au serveur local au moment de la création. Vérifiez les tarifs éventuels de votre logiciel."));
+                }
+                return;
+            }
+            if self.narrator == Narrator::Offline {
                 ui.label("Les scènes de démonstration utilisent des enregistrements fournis. Si vous changez leur texte ou écrivez le vôtre, ces passages seront silencieux.");
-                ui.label("Les sous-titres sont toujours fournis avec la vidéo.");
+                ui.label("Les animations 2D sont accompagnées d’un fichier de sous-titres.");
                 return;
             }
             ui.label("ElevenLabs lit le texte de vos scènes. La création de la voix off utilise les crédits de votre compte.");
@@ -305,6 +359,18 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_voice_never_switches_to_a_saved_elevenlabs_voice() {
+        let mut cfg = Config::default();
+        cfg.elevenlabs.voice_id = "ancienne".into();
+        assert!(Narrator::load(&cfg) == Narrator::Eleven);
+        cfg.local_voice.enabled = true;
+        assert!(cfg.local_voice.issue().is_some());
+        assert!(Narrator::load(&cfg) == Narrator::Local);
+        cfg.elevenlabs.offline = true;
+        assert!(Narrator::load(&cfg) == Narrator::Offline);
+    }
 
     #[test]
     fn narration_needs_both_a_key_and_a_voice_only_when_online() {
