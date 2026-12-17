@@ -2174,6 +2174,19 @@ impl App {
                     ui.end_row();
                 });
             ui.label(caption("Glissez un fichier SVG, PNG ou JPEG sur la fenêtre pour le choisir comme logo. Un PNG à fond transparent donne le meilleur rendu. Logo, texte et couleurs s'appliquent à l'enregistrement."));
+            egui::CollapsingHeader::new("Pas encore de logo ? Créez-le avec ChatGPT ou Gemini").show(ui, |ui| {
+                ui.label("1. Copiez le prompt, collez-le dans ChatGPT ou Gemini et répondez à ses questions.");
+                ui.label("2. Choisissez une des trois pistes proposées : il dessine le logo en PNG à fond transparent.");
+                ui.label("3. Téléchargez l’image et glissez-la sur cette fenêtre. Reportez ensuite les deux couleurs et le texte de tenue qu’il vous donne.");
+                ui.label(caption("Le logo est créé dans ChatGPT ou Gemini, selon leurs conditions d’utilisation. Le studio ne génère aucune image."));
+                if primary(ui, true, "Copier le prompt du logo").clicked() {
+                    ui.ctx().copy_text(studio_core::LOGO_PROMPT.to_owned());
+                    self.status = "Prompt du logo copié : collez-le dans ChatGPT ou Gemini.".into();
+                }
+                egui::CollapsingHeader::new("Voir le prompt du logo").show(ui, |ui| {
+                    ui.label(RichText::new(studio_core::LOGO_PROMPT).monospace().color(TEXT2));
+                });
+            });
             ui.add_space(6.0);
             ui.label(RichText::new("Couleurs et tenue").strong());
             egui::Grid::new("colours_grid")

@@ -27,6 +27,8 @@ pub use error::{Result, StudioError};
 pub const BRAND_FACTS: &str = include_str!("../../../tobin_facts.md");
 /// Prompt to paste into ChatGPT or Gemini: it interviews the user, then returns a character sheet (JSON).
 pub const CHARACTER_PROMPT: &str = include_str!("../../../prompts/personnage.md");
+/// Prompt to paste into ChatGPT or Gemini: it interviews the user, then draws a logo (PNG).
+pub const LOGO_PROMPT: &str = include_str!("../../../prompts/logo.md");
 /// Default company logo (replaceable in Réglages → Marque).
 pub const DEFAULT_LOGO_SVG: &str = include_str!("../../../assets/brand/logo-tobin-ia.svg");
 

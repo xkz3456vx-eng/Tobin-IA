@@ -189,6 +189,10 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - test `imported_png_logo_is_drawn_through_the_safe_resolver` : un PNG rouge est dessiné via `Marks` et `logo_document`, et un faux fichier est refusé ;
   - **démo 9:16 rendue avec un logo PNG 400×200** : le logo apparaît dans le badge, le filigrane et sur la tenue (image extraite par FFmpeg).
 - PDF : non pris en charge. Il faudrait une nouvelle dépendance de rendu PDF, ce que l'utilisateur doit valider.
+- **Guide « Pas encore de logo ? »** (demande « Guide du prompt logo ») dans Réglages → Identité visuelle : 3 étapes, bouton « Copier le prompt du logo » et prompt affichable.
+  - `prompts/logo.md` est intégré comme `studio_core::LOGO_PROMPT`. Le prompt pose 7 questions une par une, propose 3 pistes avec leurs couleurs `#RRGGBB`, puis demande un PNG carré de 1024 px à fond transparent, en style plat lisible en petit, sans copie de marque existante. Il redonne ensuite les deux couleurs et le texte de tenue (24 caractères au plus).
+  - Le logo est créé **dans ChatGPT ou Gemini**, hors du studio, qui ne génère aucune image. La règle « Aucun autre générateur » est donc respectée, et l'interface le dit.
+  - Vérifié par capture sous Xvfb.
 - Tests : 72 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
@@ -216,7 +220,7 @@ Faits vérifiés le 17/12/2026 :
 
 Ce qui reste compatible avec les règles et peut être fait sans arbitrage :
 - ~~import d'un logo PNG ou JPEG~~ : **fait le 17/12/2026**, voir la section « Logo PNG ou JPEG » ;
-- guide avec un prompt de logo à copier, sur le modèle de `prompts/personnage.md`.
+- ~~guide avec un prompt de logo à copier~~ : **fait le 17/12/2026** (`prompts/logo.md`, voir la section « Logo PNG ou JPEG »).
 
 À préciser : le PDF demande une nouvelle dépendance, et le « plafond de 2 révisions » doit être défini (garde-fou dans l'outil, ou mention dans le devis client ?).
 
