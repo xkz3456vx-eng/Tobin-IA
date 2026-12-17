@@ -28,6 +28,10 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 
 ## Ce qui est fait (vérifié sous Linux)
 
+- Disque de test macOS 0.1.0 construit par compilation croisée Rust, Zig et rust-lld pour arm64 et x86_64. Assemblage universel, signature ad hoc avec rcodesign, volume HFS+ et compression UDIF. En raison du refus HTTP 403 du serveur prévu pour FFmpeg 9.1, le paquet utilise explicitement le lot `ffmpeg-static` b6.1.1 avec empreintes épinglées. Minimum pour cet ensemble, macOS 12 sur Apple Silicon et 11 sur Intel.
+- Disque relu avec libdmg et 7-Zip, tests d’intégrité et fsck.hfsplus réussis. Vérification du lien /Applications, de la disposition Finder, des binaires universels et des empreintes SHA-256 des pages et ressources signées. `rcodesign verify` signale un bloc CMS vide pour les signatures ad hoc sans certificat. Validation par macOS toujours nécessaire. Formatage, Clippy et 48 tests Linux réussis, un test facultatif ignoré.
+- Fabrication native améliorée dans `packaging/macos/build-dmg.sh` avec guide HTML, disposition Finder facultative via ds-store, vérification des architectures, de la signature et du disque monté, empreinte SHA-256. La CI macOS prépare aussi la disposition et joint l’empreinte à l’artefact.
+
 - Connecteurs locaux limités à 127.0.0.1 sans clé ni redirection. Tests avec serveurs HTTP simulés pour la voix WAV et la file ComfyUI (Wan 2.2 TI2V 5B). Assemblage FFmpeg et contrôle FFprobe exécutés avec un MP4 de test, en silence et avec une piste WAV en cache plus longue que le plan. Les sous-titres du plan parlé sont dans un SRT distinct.
 
 - Démo hors ligne de 16,6 s (9:16 et 16:9), contrôlée par FFprobe (dimensions, codecs, durée ±0,2 s), SRT exporté.
@@ -43,7 +47,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 
 ## Ce qui n'est PAS vérifié ou reste à faire
 
-1. **Mac jamais compilé ni lancé** : `packaging/macos/build-dmg.sh` (app universelle arm64+x86_64, FFmpeg épinglé par SHA-256, icns, signature ad hoc, hdiutil) doit être exécuté sur un vrai Mac. L'app n'est pas signée : au premier lancement, Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
+1. **Aucun lancement sur un vrai Mac**. Tester le disque de compilation croisée dans le Finder sur Apple Silicon et Intel, contrôler avec `codesign --verify --deep --strict` et essayer la démo hors ligne depuis Applications. La signature ad hoc ne vaut ni identité Developer ID ni notarisation. Exécuter également `packaging/macos/build-dmg.sh` sur macOS pour valider la chaîne native avec hdiutil.
 2. **Windows jamais lancé sur un vrai PC.**
 3. **CI GitHub Actions** : tous les workflows échouent au démarrage car le compte GitHub est verrouillé pour un problème de facturation (« account is locked due to a billing issue »). À débloquer par l'utilisateur (github.com/settings/billing). Une fois débloqué : relancer la CI et vérifier les artefacts `.dmg`, `.zip` Windows, archive Linux.
 4. **Parcours réel jamais exécuté** : appels réels à Claude (API, Claude Code, Codex) et à ElevenLabs. Le test ElevenLabs doit être fait par l'utilisateur avec sa clé (Guide → Paramètres voix → Avec une voix de mon compte ElevenLabs → Afficher mes voix). Il faut aussi un `voice_id` et valider à l'écoute la prononciation de « Tobin IA ».
@@ -63,6 +67,7 @@ cargo clippy --workspace --release -- -D warnings
 cargo fmt --all --check
 ./packaging/windows/build-zip.sh    # zip Windows (cross-compilation mingw)
 ./packaging/macos/build-dmg.sh      # À LANCER SUR UN MAC
+TOBIN_FFMPEG_SOURCE=ffmpeg-static ./packaging/macos/build-dmg.sh  # variante explicite
 ```
 
 ## Pièges connus

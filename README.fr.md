@@ -11,20 +11,28 @@ L'application **ne publie rien** : pas de compte social, pas d'OAuth, pas de pla
 
 ## Installer l'application (Mac et Windows, sans rien d'autre)
 
-Les deux versions sont natives et incluent FFmpeg : rien d'autre à installer. Elles ne sont pas signées.
+Les deux versions natives incluent FFmpeg. Les services de voix et ComfyUI sont facultatifs et restent à configurer séparément.
 
 **Windows 10/11** : décompressez `Tobin-IA-Video-Studio-<version>-Windows.zip` puis double-cliquez sur `Tobin IA Video Studio.exe`. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires » puis sur « Exécuter quand même ». Gardez le dossier `ffmpeg` à côté de l'exécutable.
 
 **Télécharger** : https://github.com/xkz3456vx-eng/Tobin-IA/actions → dernier run « CI » réussi (coche verte) → en bas, section *Artifacts* : `tobin-studio-macOS-dmg` ou `tobin-studio-Windows-zip`. Il faut être connecté à GitHub. Le fichier arrive dans un zip : double-cliquez dessus pour obtenir le `.dmg` ou le zip Windows.
 
-**macOS 11 ou plus (Apple Silicon et Intel)** : ouvrez `Tobin-IA-Video-Studio-<version>-macOS.dmg` et glissez l'app dans Applications. Au premier lancement, macOS bloque l'app non signée :
-- macOS 15 et plus : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » ;
-- versions précédentes : clic droit sur l'app → Ouvrir ;
-- ou bien, dans le Terminal : `xattr -cr "/Applications/Tobin IA Video Studio.app"`.
+### Installer sur Mac
+
+Le disque universel contient le studio, FFmpeg, FFprobe et un guide en français. Prévoyez macOS 12 ou plus récent sur Apple Silicon, macOS 11 ou plus récent sur Intel.
+
+1. Ouvrez `Tobin-IA-Video-Studio-<version>-macOS.dmg`.
+2. Faites glisser **Tobin IA Video Studio** sur **Applications**. Au clavier, copiez l’application avec ⌘ C, ouvrez Applications avec ⇧ ⌘ A puis collez avec ⌘ V.
+3. Éjectez le disque, ouvrez le studio depuis Applications et choisissez **Essayer la démo**. Cliquez sur **Créer la vidéo hors ligne**.
+
+La signature locale ne certifie pas l’identité de l’éditeur. Cette version de test n’est pas notariée par Apple. Si macOS bloque l’ouverture, contrôlez d’abord la provenance du fichier. Le guide **Installation.html** du disque détaille les étapes. En cas d’alerte de logiciel malveillant ou de fichier endommagé, arrêtez l’installation.
+
+Pour comparer le disque à l’empreinte fournie, placez les fichiers `.dmg` et `.dmg.sha256` dans le même dossier puis lancez `shasum -a 256 -c Tobin-IA-Video-Studio-0.1.0-macOS.dmg.sha256` dans ce dossier.
 
 ### Fabriquer les paquets
 
-- **.dmg** : sur n'importe quel Mac avec Rust (https://rustup.rs) et les outils de ligne de commande Xcode (`xcode-select --install`), lancez `./packaging/macos/build-dmg.sh`. Le script compile l'app universelle, ajoute FFmpeg 9.1 (empreintes SHA-256 vérifiées), crée l'icône, signe l'app en mode ad hoc (sans compte Apple), lance la démo pour contrôle et produit `dist/*.dmg`.
+- **.dmg** sur Mac avec Rust et les outils de ligne de commande Xcode, lancez `./packaging/macos/build-dmg.sh`. Le script compile les deux architectures, ajoute FFmpeg, signe localement l’application, lance la démo puis monte le disque en lecture seule pour contrôler son contenu. Le disque et son empreinte sont dans `dist/`. Le module Python facultatif `ds-store==1.3.4` positionne les icônes dans le Finder.
+- La source par défaut reste FFmpeg 9.1 de Martin Riedl. Pour utiliser la distribution choisie lors de la compilation croisée de test, lancez `TOBIN_FFMPEG_SOURCE=ffmpeg-static ./packaging/macos/build-dmg.sh`. Cette option utilise le lot `b6.1.1` de `eugeneware/ffmpeg-static`. Les deux modes vérifient les empreintes SHA-256 et s’arrêtent en cas d’erreur.
 - **.zip Windows** : `./packaging/windows/build-zip.sh`, sous Windows (Git Bash) ou sous Linux (compilation croisée, `mingw-w64` et `zip` requis).
 - **CI** : le workflow GitHub Actions produit les deux paquets, à condition qu'Actions soit activé sur le dépôt.
 
@@ -195,7 +203,7 @@ Publication ou planification sur les réseaux, création de comptes, création o
 - Identifiant du modèle Opus à confirmer au moment de l'utilisation (`claude-opus-5-5` par défaut).
 - Le parcours complet avec les vraies API n'a pas encore été lancé (aucun appel payant pendant le développement).
 - La CI n'a pas encore tourné : GitHub refuse de démarrer tout workflow sur ce dépôt privé (`startup_failure`, même pour un workflow d'une ligne). À vérifier dans Settings → Actions et dans la facturation du compte.
-- macOS et Windows : compilation, trousseau, détection de FFmpeg et ouverture des fichiers restent à vérifier sur une vraie machine ou par la CI.
+- Le disque universel de test a été assemblé sous Linux. Sur un Mac, il reste à vérifier l’ouverture, le trousseau et l’export hors ligne avec les outils intégrés. Les essais sur un PC Windows restent aussi à réaliser.
 
 ## Passation
 

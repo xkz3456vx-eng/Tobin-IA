@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer Tobin IA Vidéo Studio</title>
+<style>
+  :root { color-scheme: dark; font: 17px/1.55 -apple-system, system-ui, sans-serif; color: #eef4ff; background: #0c101b }
+  body { max-width: 700px; padding: 5vh 6vw; margin: auto }
+  header { display: flex; align-items: center; gap: .8rem; font-weight: 650 }
+  header span { background: linear-gradient(140deg, #478bff, #003dee); border-radius: 50%; width: 44px; line-height: 44px; text-align: center; font-size: 24px }
+  h1 { font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1.1; letter-spacing: -.025em }
+  ol { padding: 0; counter-reset: step; list-style: none }
+  li { position: relative; border: 1px solid #293246; background: #151b2a; border-radius: 16px; margin: 12px 0; padding: 20px 20px 20px 74px }
+  li::before { counter-increment: step; content: counter(step); position: absolute; top: 17px; left: 20px; width: 36px; line-height: 36px; text-align: center; border-radius: 50%; background: #284ed4; font-weight: 650 }
+  p { color: #c1cde1 }
+  strong { color: #a4caff }
+  details { margin: 18px 0 }
+  summary { cursor: pointer; color: #85e7d3 }
+  @media print { :root, p, strong, summary, li { color: #12151f; background: white } }
+</style>
+<header><span aria-hidden="true">T</span>Tobin IA Vidéo Studio</header>
+<h1>Installer le studio sur votre Mac</h1>
+<p>Apple Silicon · macOS 12 ou plus récent<br>Intel · macOS 11 ou plus récent</p>
+<ol>
+  <li>Dans la fenêtre du disque ouvert, faites glisser <strong>Tobin IA Video Studio</strong> sur le dossier <strong>Applications</strong>. Au clavier, copiez l’application avec ⌘ C, ouvrez Applications avec ⇧ ⌘ A puis collez avec ⌘ V.</li>
+  <li>Attendez la fin de la copie. Éjectez le disque dans le Finder, puis ouvrez le studio depuis <strong>Applications</strong>.</li>
+  <li>Choisissez <strong>Essayer la démo</strong>, puis <strong>Créer la vidéo hors ligne</strong>. Aucun compte ni paiement n’est nécessaire.</li>
+</ol>
+<details open>
+  <summary>Si macOS bloque l’ouverture</summary>
+  <p>Cette version de test n’est pas notariée par Apple. Vérifiez sa provenance avant de continuer. Si vous lui faites confiance, après une première tentative d’ouverture, consultez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. Si macOS signale un logiciel malveillant ou un fichier endommagé, arrêtez l’installation.</p>
+</details>
+<details>
+  <summary>Configurer la voix et la vidéo</summary>
+  <p>FFmpeg et FFprobe sont inclus pour le montage. Le guide dans Réglages explique comment choisir la voix et le scénario. Pour créer un plan avec Wan 2.2, installez séparément ComfyUI et ses modèles. Le serveur vocal local est également facultatif.</p>
+</details>
+</html>
