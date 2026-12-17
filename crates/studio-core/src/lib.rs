@@ -1,5 +1,6 @@
 //! Core logic of Tobin IA Vidéo Studio: data model, validation, configuration,
 //! secrets, Claude and ElevenLabs clients, captions/visemes, timeline, projects.
+pub mod assistant;
 pub mod claude;
 pub mod config;
 pub mod elevenlabs;

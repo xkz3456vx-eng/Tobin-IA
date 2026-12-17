@@ -128,3 +128,14 @@ client_key = ""
 client_id = ""
 port = 8765
 accept_costs = false
+
+# Assistant marketing (jamais utilisé pour le scénario, qui reste à Claude Opus).
+# provider = "local" (serveur compatible OpenAI sur 127.0.0.1 : Ollama, LM Studio… gratuit),
+# "mistral" (MISTRAL_API_KEY, payant) ou "claude" (ANTHROPIC_API_KEY, payant). Aucun repli.
+[assistant]
+provider = "local"
+local_port = 11434
+local_model = ""
+mistral_model = "mistral-medium-latest"
+claude_model = "claude-opus-5-5"
+timeout_s = 180

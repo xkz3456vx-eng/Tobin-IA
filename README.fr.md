@@ -180,6 +180,18 @@ Le studio relève les abonnés, les j’aime reçus, le nombre de vidéos et les
 
 Chaque **Actualiser X** coûte environ 0,03 $, d’après la grille de X du 17/12/2026. Le studio relève alors les abonnés, le nombre de posts et les impressions des 20 derniers posts.
 
+## Assistant (Marketing → Assistant)
+
+L’assistant analyse vos statistiques et vous conseille. Il ne publie rien.
+
+- **Modèle au choix** :
+  - **local et gratuit** : Ollama ou LM Studio, par exemple `ollama pull mistral-small3.2`, puis vous indiquez ce nom. Rien ne quitte l’ordinateur ;
+  - **Mistral** ou **Claude** par API, avec chaque question facturée. La question, la mémoire et le résumé des statistiques sont alors envoyés au fournisseur.
+- **Pas de bascule** : il n’y a jamais de passage automatique d’un modèle à un autre. Le scénario des vidéos reste écrit par Claude Opus.
+- **Contexte** : il reçoit le résumé de l’écran Statistiques et les prévisions Timestral déjà calculées.
+- **Mémoire** : il retient ce qu’il apprend sur votre activité. Chaque élément reste visible et peut être oublié, et vous pouvez effacer la conversation.
+- **Dictée** : activez Voxtral (Réglages → Mistral), puis glissez un fichier audio ou indiquez son chemin. La transcription remplit la question. L’enregistrement direct au micro n’est pas encore disponible.
+
 ## Mistral : Voxtral et Timestral (facultatif)
 
 Dans **Réglages → Mistral** (désactivé par défaut) :
@@ -187,7 +199,7 @@ Dans **Réglages → Mistral** (désactivé par défaut) :
 - **Voxtral** transcrit ce que vous dites à l’assistant. Il fonctionne avec l’**API Mistral**, qui demande la clé `MISTRAL_API_KEY` ou le trousseau, et chaque minute d’audio est facturée. Il fonctionne aussi avec un **serveur local** compatible OpenAI sur 127.0.0.1, sans clé. Exemple : `vllm serve mistralai/Voxtral-Mini-3B-2507 …`, avec une carte graphique d’environ 10 Go. Voxtral ne sert qu’à la transcription : il ne crée ni ne clone aucune voix. Pour l’essayer : `tobin-studio transcrire note.wav`.
 - **Timestral** prévoit l’évolution d’une série de chiffres, en local, sur le processeur. Pour l’installer : `pip install git+https://github.com/mistralai/timestral.git`. Le modèle par défaut est `mistralai/Timestral-28M`, téléchargé une fois. Pour l’essayer : `tobin-studio prevoir chiffres.csv --horizon 7`, avec une valeur par ligne (pour un fichier CSV, la dernière colonne numérique est utilisée). Mistral ne propose pas d’API publique pour Timestral.
 
-L’assistant et le tableau de bord qui utiliseront ces briques ne sont pas encore développés.
+Timestral sert dans l’écran Statistiques et Voxtral dans l’Assistant.
 
 ## Clés API
 

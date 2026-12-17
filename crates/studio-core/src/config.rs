@@ -25,6 +25,8 @@ pub struct Config {
     pub tiktok: crate::tiktok::TikTokCfg,
     /// X statistics connector (read-only, billed per use by X).
     pub x: crate::x::XCfg,
+    /// Marketing assistant: provider and model chosen by the user (never used for the screenplay).
+    pub assistant: crate::assistant::AssistantCfg,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.

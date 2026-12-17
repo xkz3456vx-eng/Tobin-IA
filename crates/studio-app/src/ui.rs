@@ -1,4 +1,5 @@
 //! Desktop interface (eframe/egui), in French. Heavy work runs on background threads.
+mod assistant;
 mod design;
 mod guide;
 mod home;
@@ -137,6 +138,7 @@ enum Screen {
     Settings,
     Guide,
     Stats,
+    Assistant,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -185,6 +187,9 @@ enum Msg {
     ),
     /// Network name and the series read from it.
     Social(&'static str, Result<Vec<studio_core::stats::Series>>),
+    /// The question and the assistant's answer.
+    Assistant(String, Result<String>),
+    Transcript(Result<String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -247,6 +252,10 @@ struct App {
     stats_platform: studio_core::stats::Platform,
     stats_path: String,
     forecasts: stats::Forecasts,
+    // Assistant
+    brain: studio_core::assistant::Brain,
+    question: String,
+    audio_path: String,
 }
 
 fn texture(ctx: &egui::Context, name: &str, w: u32, h: u32, rgba: &[u8]) -> TextureHandle {
@@ -529,8 +538,12 @@ impl App {
             stats_platform: studio_core::stats::Platform::Instagram,
             stats_path: String::new(),
             forecasts: Default::default(),
+            brain: Default::default(),
+            question: String::new(),
+            audio_path: String::new(),
         };
         app.stats = studio_core::stats::load(&app.data_dir);
+        app.brain = studio_core::assistant::Brain::load(&app.data_dir);
         app.refresh_status();
         app
     }
@@ -579,6 +592,43 @@ impl App {
                             platform.name()
                         );
                         self.forecasts.insert((platform, metric), f);
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
+            Msg::Assistant(question, r) => {
+                self.busy = None;
+                match r {
+                    Ok(answer) => {
+                        self.brain.record(
+                            &question,
+                            &answer,
+                            &studio_core::assistant::today_label(),
+                        );
+                        if let Err(e) = self.brain.save(&self.data_dir) {
+                            self.error = Some(e.to_string());
+                        }
+                        self.status = "Réponse de l’assistant reçue.".into();
+                    }
+                    Err(e) => {
+                        // Nothing is lost: the question goes back into the input field.
+                        if self.question.trim().is_empty() {
+                            self.question = question;
+                        }
+                        self.fail(e);
+                    }
+                }
+            }
+            Msg::Transcript(r) => {
+                self.busy = None;
+                match r {
+                    Ok(text) => {
+                        if !self.question.trim().is_empty() {
+                            self.question.push(' ');
+                        }
+                        self.question.push_str(&text);
+                        self.audio_path.clear();
+                        self.status = "Transcription Voxtral ajoutée à la question.".into();
                     }
                     Err(e) => self.fail(e),
                 }
@@ -903,6 +953,7 @@ impl App {
         });
         ui.add_space(4.0);
         self.nav(ui, Screen::Stats, Icon::Chart, "Statistiques", true);
+        self.nav(ui, Screen::Assistant, Icon::Chat, "Assistant", true);
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             self.nav(ui, Screen::Settings, Icon::Settings, "Réglages", true);
             self.nav(ui, Screen::Guide, Icon::Guide, "Guide", true);
@@ -985,6 +1036,7 @@ impl App {
                 Screen::Settings => "Réglages",
                 Screen::Guide => "Guide de démarrage",
                 Screen::Stats => "Statistiques",
+                Screen::Assistant => "Assistant",
             };
             let project = self.project.storyboard.as_ref();
             let name = if self.project.wan {
@@ -2341,6 +2393,12 @@ impl eframe::App for App {
                     Screen::Preview => self.preview_screen(ui, ctx),
                     Screen::Settings => self.settings_screen(ui, ctx),
                     Screen::Guide => self.guide_screen(ui, ctx),
+                    Screen::Assistant => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("assistant")
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| self.assistant_screen(ui, ctx));
+                    }
                     Screen::Stats => {
                         egui::ScrollArea::vertical()
                             .id_salt("stats")

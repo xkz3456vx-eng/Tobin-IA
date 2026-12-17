@@ -175,6 +175,26 @@ pub fn record(
     s
 }
 
+/// One line per series for the assistant: period, last value, change, minimum and maximum.
+pub fn summary(all: &[Series]) -> String {
+    all.iter()
+        .filter_map(|s| {
+            let (first, last) = (*s.values.first()?, *s.values.last()?);
+            let (lo, hi) = s.values.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+            Some(format!(
+                "{} · {} : {} relevés du {} au {}, dernière valeur {last}, évolution {:+}, minimum {lo}, maximum {hi}",
+                s.platform.name(),
+                s.metric,
+                s.values.len(),
+                s.labels.first().map_or("?", String::as_str),
+                s.labels.last().map_or("?", String::as_str),
+                last - first
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Adds the new series, replacing those with the same network and metric.
 pub fn merge(all: &mut Vec<Series>, new: Vec<Series>) {
     all.retain(|s| {

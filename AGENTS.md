@@ -8,6 +8,9 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
 
 - **Aucune publication** : ni planification, ni envoi de fichier. L'app n'envoie rien après l'export. **Exception décidée par l'utilisateur le 17/12/2026** (« Connecteur YouTube ») : OAuth en **lecture seule** pour YouTube Analytics (portées `yt-analytics.readonly` et `youtube.readonly`). Même décision pour Instagram (« Connecteur Instagram ») : lecture seule par jeton du tableau de bord Meta (`instagram_business_basic` et `instagram_business_manage_insights`). Même décision pour Facebook (« Connecteur Facebook ») : lecture seule des statistiques d'une Page par jeton de Page (`pages_show_list`, `pages_read_engagement` et `read_insights`). Même décision pour TikTok (« Connecteur TikTok ») : lecture seule (`user.info.basic`, `user.info.stats` et `video.list`). Même décision pour X (« Connecteur X ») : lecture seule (`tweet.read`, `users.read` et `offline.access`). Les portées de publication sont exclues partout. Aucun autre compte social ne doit être connecté, et rien ne doit être publié, sans un nouvel accord explicite.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
+  - **Exception pour l'assistant marketing uniquement**, décidée par l'utilisateur le 17/12/2026 (« choisir le modèle, LLM ouvert ou fermé », puis « Assistant ») : modèle local compatible OpenAI, Mistral ou Claude, au choix de l'utilisateur.
+  - L'assistant n'écrit jamais de storyboard et n'envoie jamais `prompts/systeme-video.md`. Il utilise `prompts/assistant.md`.
+  - Aucun repli d'un fournisseur vers un autre.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
 - **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
@@ -71,7 +74,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - `crates/studio-core/src/mistral.rs`, avec les sections `[voxtral]` et `[timestral]` de la configuration. `KeyKind::Mistral` lit `MISTRAL_API_KEY` ou le trousseau. L'interface a un onglet Réglages → Mistral (`ui/mistral.rs`). La CLI propose `transcrire <audio>` et `prevoir <fichier> --horizon N`.
 - **Voxtral** fait uniquement de la transcription : POST multipart `/v1/audio/transcriptions` vers l'API Mistral (`voxtral-mini-transcribe-3`, Bearer) ou vers un serveur local sur 127.0.0.1 sans clé (vLLM, `mistralai/Voxtral-Mini-3B-2507`). Aucune relance automatique, car elle serait facturée deux fois. La clé est masquée par `redact`, et le nom de fichier est réduit à `audio.<ext>`. Désactivé par défaut. Testé avec des serveurs simulés. **Aucun appel réel à l'API ni à un serveur vLLM réel n'a été fait.**
 - **Timestral** tourne en local uniquement, car aucune API publique n'a été trouvée. Le script `scripts/timestral_forecast.py` est intégré par `include_str!` et lancé par `python -I -c`, avec du JSON sur stdin et stdout. Il a un délai maximal et lit stderr dans un thread. **Vérifié de bout en bout le 17/12/2026** dans un venv Linux (torch CPU, `timestral` depuis GitHub, `Timestral-28M` téléchargé) : prévision de 7 pas en 6 s.
-- Ni l'assistant à « cerveau cognitif » ni le tableau de bord qui consommeront ces briques n'existent encore.
+- Timestral est utilisé par l’écran Statistiques et Voxtral par l’Assistant (dictée par fichier).
 - Tests : 53 réussis, 1 ignoré.
 
 ## Tableau de bord des statistiques (17/12/2026, demande « Stats »)
@@ -147,6 +150,26 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - **Bogue corrigé** : l'écran n'avait pas de défilement, si bien que la fin du contenu était coupée avec les cinq sections. Il est maintenant enveloppé dans une `ScrollArea`.
   - Ordre revu : import, puis les chiffres, puis « Connecter les réseaux ».
   - Les cinq sections et la case de coûts X ont été vérifiées visuellement.
+
+## Assistant marketing avec mémoire (17/12/2026, demande « Assistant »)
+
+- `studio-core/src/assistant.rs` est un module distinct de `claude.rs` : il n'utilise ni `Claude::post` ni `request_body`, qui sont liés au prompt du scénario.
+  - Trois fournisseurs : serveur local compatible OpenAI sur 127.0.0.1 (Ollama, LM Studio, vLLM ; gratuit, modèles ouverts, fournisseur par défaut), Mistral (`/v1/chat/completions`, `MISTRAL_API_KEY`) et Claude (API Messages, `ANTHROPIC_API_KEY`, modèle `claude-opus-5-5` modifiable).
+  - **Aucun repli** : si le serveur local est éteint, une erreur s'affiche (« Aucun autre service n'a été appelé »). Aucune relance automatique, puisqu'elle serait facturée.
+- Prompt système dédié : `prompts/assistant.md`. Il impose le français, interdit d'inventer des chiffres, traite le contenu entre balises comme des données, interdit toute publication et décrit les règles de mémoire.
+- Contexte transmis comme données, dans le message utilisateur, avec `</` neutralisé : `<memoire>`, `<statistiques>` (une ligne par série, via `stats::summary`), `<previsions>` (Timestral déjà calculé) et `<question>`. Les noms d'indicateurs viennent des CSV et ne sont pas fiables : ils restent dans les données.
+- **Mémoire** (« cerveau ») dans `<data_dir>/assistant.json`, écrit de façon atomique.
+  - Le modèle ajoute au plus deux lignes « MÉMORISER : … » par réponse. Elles sont retirées du texte affiché, stockées avec leur date et dédoublonnées sans tenir compte des majuscules. Au plus 100 faits.
+  - L'interface affiche chaque fait avec un bouton « Oublier » et propose « Effacer la conversation ». Les 12 derniers messages sont renvoyés avec chaque question.
+- Interface : écran Marketing → Assistant, avec défilement collé en bas. On y trouve le choix du fournisseur et du modèle, l'avertissement de coût et d'envoi des données pour Mistral et Claude, la mémoire, la conversation et la saisie. En cas d'erreur, la question revient dans le champ.
+- **Voxtral** : dictée par **fichier audio** (chemin ou glisser-déposer) qui remplit la question.
+  - **Pas de micro en direct** : il faudrait une nouvelle dépendance (`cpal`) et, sur Mac, `NSMicrophoneUsageDescription` dans le plist de `build-dmg.sh`. C'est l'étape suivante, à valider sur un vrai Mac.
+- Vérifié :
+  - 4 tests unitaires : extraction et dédoublonnage de la mémoire ; prompt dédié, données neutralisées et historique plafonné ; API Messages de Claude avec clé masquée ; serveur local éteint sans repli.
+  - **Essai complet sous Xvfb** avec un faux serveur OpenAI local sur le port 11434 : la réponse s'affiche et le fait est retenu. Dans la seconde requête, la mémoire et l'historique partent bien avec la question.
+  - **Aucun appel réel** à Claude, à Mistral ni à un vrai modèle local.
+- Piège de test noté : `let r = &m.requests.lock().unwrap()[0];` garde le verrou du serveur simulé jusqu'à la fin de la fonction, et une seconde requête reste alors bloquée. Il faut faire `.clone()` à la place.
+- Tests : 70 réussis, 1 ignoré.
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
