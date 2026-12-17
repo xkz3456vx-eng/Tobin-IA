@@ -110,19 +110,99 @@ impl App {
         };
         let create = |ui: &mut egui::Ui, app: &mut Self| {
             card(ui, |ui| {
-                tool_title(ui, Icon::Film, "Wan 2.2", VIOLET);
-                ui.label("Un plan d’environ 5 secondes, à 24 images par seconde.");
-                ui.label(caption("Seule la description du plan est envoyée à ComfyUI sur cet ordinateur. Le calcul peut prendre plusieurs minutes."));
-                if secondary_wide(ui, "Configurer ComfyUI").clicked() {
-                    app.settings_tab = SettingsTab::Wan;
-                    app.screen = Screen::Settings;
+                use studio_core::cloud_video::Engine;
+                tool_title(ui, Icon::Film, "Vidéo réaliste", VIOLET);
+                let r = &mut app.cfg.realistic;
+                let mut changed = combo(
+                    ui,
+                    "realistic_engine",
+                    &mut r.engine,
+                    Engine::ALL,
+                    Engine::name,
+                );
+                match r.engine {
+                    Engine::Wan => {
+                        ui.label("Un plan d’environ 5 secondes, à 24 images par seconde.");
+                        ui.label(caption("Seule la description du plan est envoyée à ComfyUI sur cet ordinateur. Le calcul peut prendre plusieurs minutes."));
+                        if secondary_wide(ui, "Configurer ComfyUI").clicked() {
+                            app.settings_tab = SettingsTab::Wan;
+                            app.screen = Screen::Settings;
+                        }
+                    }
+                    Engine::Google => {
+                        ui.label(caption("Veo n’est plus proposé dans l’API Gemini depuis le 22 octobre 2026 : Google le remplace par Gemini Omni Flash. Pour utiliser Veo lui-même, créez le plan dans Flow puis choisissez « Importer un MP4 »."));
+                        ui.label(caption(
+                            "Seule la description du plan est envoyée à Google.",
+                        ));
+                    }
+                    Engine::Grok => {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Résolution");
+                            for res in ["480p", "720p", "1080p"] {
+                                if ui.radio(r.grok_resolution == res, res).clicked() {
+                                    r.grok_resolution = res.into();
+                                    changed = true;
+                                }
+                            }
+                            ui.label("Durée");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut r.duration_s)
+                                        .range(1..=15)
+                                        .suffix(" s"),
+                                )
+                                .changed();
+                        });
+                        ui.label(caption("Seule la description du plan est envoyée à xAI."));
+                    }
+                    Engine::Import => {
+                        ui.label(caption("Créez le plan dans Flow (Veo), dans l’application Grok ou ailleurs, téléchargez le MP4 puis indiquez son chemin. Le studio ajoute la voix et les sous-titres."));
+                        changed |= ui
+                            .add(
+                                input(&mut r.import_path)
+                                    .hint_text("Chemin du fichier .mp4")
+                                    .desired_width(f32::INFINITY),
+                            )
+                            .lost_focus();
+                    }
+                }
+                if r.engine.paid() {
+                    ui.label(RichText::new(format!("Coût estimé : {}", r.cost_hint())).color(WARN));
+                    changed |= ui
+                        .checkbox(
+                            &mut r.accept_costs,
+                            "J’accepte ce coût pour chaque génération lancée",
+                        )
+                        .changed();
+                }
+                let engine = r.engine;
+                match engine {
+                    Engine::Google => app.key_row(ui, 10, KeyKind::Gemini),
+                    Engine::Grok => app.key_row(ui, 11, KeyKind::Xai),
+                    _ => {}
+                }
+                if changed {
+                    if let Err(e) = app.cfg.save() {
+                        app.error = Some(e.to_string());
+                    }
                 }
                 ui.separator();
                 let spoken = !app.project.clip_narration.trim().is_empty();
                 let issue = if !app.ffmpeg_ok {
                     Some("Vérifiez FFmpeg dans Vidéo et dossiers.")
-                } else if app.project.clip_description.trim().is_empty() {
+                } else if engine != Engine::Import && app.project.clip_description.trim().is_empty()
+                {
                     Some("Décrivez le plan pour continuer.")
+                } else if engine == Engine::Import
+                    && app.cfg.realistic.import_path.trim().is_empty()
+                {
+                    Some("Indiquez le fichier MP4 à importer.")
+                } else if engine.paid() && !app.cfg.realistic.accept_costs {
+                    Some("Acceptez le coût pour lancer la génération.")
+                } else if (engine == Engine::Google && app.keys[10] == KeySource::Missing)
+                    || (engine == Engine::Grok && app.keys[11] == KeySource::Missing)
+                {
+                    Some("Enregistrez la clé du service.")
                 } else if spoken && app.narrator == Narrator::Offline {
                     Some("Choisissez une voix dans Paramètres voix ou videz le texte à lire.")
                 } else if spoken {
@@ -187,7 +267,7 @@ impl App {
         self.log.clear();
         self.live = None;
         self.screen = Screen::Generation;
-        self.spawn("Wan 2.2 prépare votre plan…", ctx, move |tx, cancel| {
+        self.spawn("Création du plan vidéo…", ctx, move |tx, cancel| {
             let r =
                 studio_render::clip::produce(&project, &cfg, &voice, &root, &cancel, &mut |e| {
                     let _ = tx.send(Msg::Pipeline(e));

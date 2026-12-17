@@ -2,6 +2,7 @@
 //! secrets, Claude and ElevenLabs clients, captions/visemes, timeline, projects.
 pub mod assistant;
 pub mod claude;
+pub mod cloud_video;
 pub mod config;
 pub mod elevenlabs;
 pub mod error;

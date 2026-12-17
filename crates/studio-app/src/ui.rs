@@ -227,7 +227,7 @@ struct App {
     preview: Option<TextureHandle>,
     last_output: Option<Output>,
     // Settings
-    key_input: [String; 10],
+    key_input: [String; 12],
     voices: Vec<(String, String)>,
     narrator: Narrator,
     new_pron: (String, String),
@@ -238,7 +238,7 @@ struct App {
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
-    keys: [KeySource; 10],
+    keys: [KeySource; 12],
     cli: Option<std::result::Result<PathBuf, String>>,
     /// Company logo and uniform text (Réglages → Marque).
     marks: Marks,
@@ -535,7 +535,7 @@ impl App {
             mascot_desc: String::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
-            keys: [KeySource::Missing; 10],
+            keys: [KeySource::Missing; 12],
             cli: None,
             marks,
             stats: Vec::new(),
@@ -873,6 +873,8 @@ impl App {
             secrets::key_source(KeyKind::TikTokSecret),
             secrets::key_source(KeyKind::TikTok),
             secrets::key_source(KeyKind::X),
+            secrets::key_source(KeyKind::Gemini),
+            secrets::key_source(KeyKind::Xai),
         ];
         let c = &self.cfg.claude;
         self.cli = match c.connection {
@@ -1057,7 +1059,7 @@ impl App {
             };
             let project = self.project.storyboard.as_ref();
             let name = if self.project.wan {
-                "Wan 2.2"
+                "Vidéo réaliste"
             } else {
                 project.map(|s| s.title.as_str()).unwrap_or("Studio vidéo")
             };
@@ -1795,7 +1797,7 @@ impl App {
                                     Step::Validation => "Vérifier les scènes",
                                     Step::Voice => "Préparer la voix",
                                     Step::Narration => "Synchroniser le son et le texte",
-                                    Step::Frames if self.project.wan => "Créer le plan dans ComfyUI",
+                                    Step::Frames if self.project.wan => "Créer le plan vidéo",
                                     Step::Frames => "Assembler les images",
                                     Step::Check => "Vérifier la vidéo",
                                 };

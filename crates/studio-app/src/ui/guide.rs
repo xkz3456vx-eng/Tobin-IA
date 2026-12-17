@@ -144,7 +144,7 @@ impl App {
                         }
                     });
                     section(ui,"Pour créer un plan avec Wan 2.2",|ui|{
-                        ui.label("Ouvrez Sujet, choisissez Vidéo Wan 2.2 et décrivez ce que la caméra doit filmer. Le calcul se fait avec ComfyUI sur votre ordinateur.");
+                        ui.label("Ouvrez Sujet, choisissez Vidéo réaliste et décrivez ce que la caméra doit filmer. Choisissez le moteur : Wan 2.2 sur votre ordinateur (gratuit), Google Gemini Omni ou Grok Imagine (payants), ou importez un MP4 créé dans Flow.");
                         if ui.button("Configurer Wan 2.2").clicked(){self.settings_tab=SettingsTab::Wan;self.screen=Screen::Settings;}
                     });
                     ui.label(caption("Au clavier, utilisez Tab et Maj + Tab pour vous déplacer, puis Entrée ou Espace pour choisir. Ctrl + + et Ctrl + − changent la taille de l’interface (Commande sur Mac)."));

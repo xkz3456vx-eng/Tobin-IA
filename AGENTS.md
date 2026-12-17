@@ -13,10 +13,10 @@ Branches : `claude/trusting-einstein-b7dfiy` (historique Codex) et `claude/admir
   - Aucun repli d'un fournisseur vers un autre.
   - **Exception pour la fiche de la mascotte**, décidée par l'utilisateur le 17/12/2026 (« la génération de la mascotte ou du personnage ça doit se faire avec Haïku de Claude Code directement intégré à l'app ») : modèle `claude.character_model` (`claude-haiku-5-5` par défaut), uniquement pour la fiche JSON du personnage. Le scénario n'utilise jamais ce modèle.
 - **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
-- **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
+- **Animation 2D** par rig SVG local uniquement. **Vidéo réaliste** sur choix explicite. **Décision de l'utilisateur du 17/12/2026** (« pour les vidéos réalistes la personne a le choix entre Wan, Veo/Flow et Grok ») : Wan 2.2 via ComfyUI local, Google (Gemini Omni Flash, remplaçant officiel de Veo dans l'API Gemini), Grok Imagine (xAI), ou un MP4 importé (créé dans Flow ou ailleurs). Seule la description du plan est envoyée au moteur : aucun document, scénario, prompt système ni texte de narration. Les moteurs payants exigent l'acceptation du coût affiché. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
-- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `INSTAGRAM_ACCESS_TOKEN`, `FACEBOOK_PAGE_TOKEN`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REFRESH_TOKEN` et `X_REFRESH_TOKEN`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
+- **Clés** : uniquement le trousseau système ou les variables `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `INSTAGRAM_ACCESS_TOKEN`, `FACEBOOK_PAGE_TOKEN`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REFRESH_TOKEN`, `X_REFRESH_TOKEN`, `GEMINI_API_KEY` et `XAI_API_KEY`. L'autorisation YouTube est écrite dans le trousseau par la connexion. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
 - Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
@@ -207,6 +207,32 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Accès : la clé Anthropic (facturée à l'usage) ou **Claude Code** (`--model claude-haiku-5-5 --system-prompt-file …`, sans outil), selon l'accès choisi pour le scénario. Codex est refusé avec un message.
 - Interface (Réglages → Personnage) : description libre, puis « Créer la mascotte avec Claude Haiku ». La fiche est appliquée et l'aperçu se met à jour. Le parcours ChatGPT ou Gemini reste en méthode secondaire.
 - Test `mascot_uses_haiku_its_own_prompt_and_is_validated` : modèle Haiku, prompt dédié, aucun `output_config`, données neutralisées, une correction après un JSON invalide. **Aucun appel réel** à Claude. Tests : 73 réussis, 1 ignoré.
+
+## Vidéo réaliste : Wan, Google (ex-Veo), Grok ou import (17/12/2026)
+
+- `studio-core/src/cloud_video.rs` (`[realistic]` dans la config) propose quatre moteurs : `Engine::Wan` (ComfyUI, inchangé), `Google`, `Grok` et `Import`. `clip::produce` choisit seulement la source des octets du plan, puis l'assemblage existant ajoute la narration, les sous-titres et le contrôle FFprobe. Les fichiers produits s'appellent désormais `plan-<id>.mp4`.
+- **Google** : la page officielle des dépréciations Gemini, consultée le 17/12/2026, indique que `veo-3.1-*` a été **retiré de l'API Gemini le 22/10/2026**, avec `gemini-omni-1.2-flash` comme remplaçant.
+  - Requête : `POST https://generativelanguage.googleapis.com/v1beta/interactions` (Interactions API), `{model, input, response_format: {type: "video", aspect_ratio}}`. La clé passe dans l'en-tête `x-goog-api-key`, jamais dans l'URL.
+  - Réponse : vidéo en base64 dans `steps[].content[]`.
+  - **Hypothèse non vérifiée** : si le statut n'est pas `completed`, on interroge `GET …/interactions/{id}` toutes les 5 s. Ce chemin est déduit, pas documenté (commentaire `shortcut:`).
+  - Coût indicatif : environ 0,07 $/s en 720p (sources tierces ; Omni est facturé en jetons vidéo).
+  - **Flow n'a pas d'API** : pour utiliser Veo lui-même, on crée le plan dans Flow, puis on l'importe (`Engine::Import`).
+- **Grok** : `POST https://api.x.ai/v1/videos/generations` (`model`, `prompt`, `duration` de 1 à 15 s, `aspect_ratio`, `resolution`), qui renvoie un `request_id`. On interroge ensuite `GET /v1/videos/{id}` toutes les 5 s jusqu'à `done`, puis on télécharge l'URL temporaire **sans la clé**.
+  - Modèle par défaut `grok-imagine-video-1.5-lite` : 0,02, 0,03 ou 0,14 $/s en 480p, 720p ou 1080p, selon la grille officielle docs.grok.com.
+  - `cost_hint()` affiche l'estimation (0,18 $ pour 6 s en 720p).
+- Garde-fous :
+  - `accept_costs` est exigé pour Google et Grok ;
+  - aucune relance automatique, et le message de délai dépassé prévient qu'une relance serait refacturée ;
+  - clés `GEMINI_API_KEY` et `XAI_API_KEY` dans le trousseau, masquées dans les erreurs ;
+  - tailles limitées à 500 Mo ;
+  - identifiants de suivi validés avant d'être placés dans l'URL ;
+  - annulation prise en compte pendant l'attente.
+- Interface : Sujet → « Vidéo réaliste » (anciennement « Vidéo Wan 2.2 »), avec sélecteur de moteur dans la carte de création. On y trouve les explications Veo et Flow, la résolution et la durée Grok, le chemin du MP4 importé, le coût estimé, la case d'acceptation et la clé du service. Les messages de blocage guident l'utilisateur.
+- Vérifié :
+  - 3 tests sur serveurs simulés : requête Google, suivi et décodage ; requête Grok, suivi et téléchargement sans en-tête d'autorisation ; refus sans acceptation et clé masquée ;
+  - **essai réel dans l'interface du moteur Import** avec le MP4 de démo : plan produit (H.264, 1080×1920, 16,5 s selon FFprobe) et aperçu affiché.
+  - **Aucun appel réel** à Google ni à xAI, qui seraient payants.
+- Tests : 76 réussis, 1 ignoré.
 
 ## Refonte claire de l'interface (17/12/2026, demande « trop full bleu… plus de blanc »)
 

@@ -23,6 +23,10 @@ pub enum KeyKind {
     TikTok,
     /// X refresh token (public client, no secret; rotated at each refresh).
     X,
+    /// Gemini API key (realistic video with Gemini Omni).
+    Gemini,
+    /// xAI API key (realistic video with Grok Imagine).
+    Xai,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +49,8 @@ impl KeyKind {
             KeyKind::TikTokSecret => "TIKTOK_CLIENT_SECRET",
             KeyKind::TikTok => "TIKTOK_REFRESH_TOKEN",
             KeyKind::X => "X_REFRESH_TOKEN",
+            KeyKind::Gemini => "GEMINI_API_KEY",
+            KeyKind::Xai => "XAI_API_KEY",
         }
     }
     pub fn label(self) -> &'static str {
@@ -59,6 +65,8 @@ impl KeyKind {
             KeyKind::TikTokSecret => "Secret du client TikTok",
             KeyKind::TikTok => "Autorisation TikTok",
             KeyKind::X => "Autorisation X",
+            KeyKind::Gemini => "Google Gemini",
+            KeyKind::Xai => "xAI (Grok)",
         }
     }
     fn entry(self) -> Result<keyring::Entry> {
@@ -73,6 +81,8 @@ impl KeyKind {
             KeyKind::TikTokSecret => "tiktok_client_secret",
             KeyKind::TikTok => "tiktok_refresh_token",
             KeyKind::X => "x_refresh_token",
+            KeyKind::Gemini => "gemini_api_key",
+            KeyKind::Xai => "xai_api_key",
         };
         keyring::Entry::new(SERVICE, user).map_err(|e| StudioError::Secret(e.to_string()))
     }

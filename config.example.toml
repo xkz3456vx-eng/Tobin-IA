@@ -140,3 +140,17 @@ local_model = ""
 mistral_model = "mistral-medium-latest"
 claude_model = "claude-opus-5-5"
 timeout_s = 180
+
+# Vidéo réaliste : moteur au choix. engine = "wan" (ComfyUI local, gratuit), "google"
+# (Gemini Omni Flash, remplaçant officiel de Veo dans l'API Gemini, GEMINI_API_KEY, payant),
+# "grok" (Grok Imagine, XAI_API_KEY, payant) ou "import" (MP4 créé dans Flow ou ailleurs).
+# Seule la description du plan est envoyée. accept_costs doit être vrai pour un moteur payant.
+[realistic]
+engine = "wan"
+google_model = "gemini-omni-1.2-flash"
+grok_model = "grok-imagine-video-1.5-lite"
+grok_resolution = "720p"
+duration_s = 6
+import_path = ""
+accept_costs = false
+timeout_s = 900

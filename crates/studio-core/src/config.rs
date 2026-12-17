@@ -11,6 +11,8 @@ pub struct Config {
     pub elevenlabs: ElevenCfg,
     pub local_voice: crate::local::Speech,
     pub comfy: crate::local::Comfy,
+    /// Engine of the realistic shot (Wan, Google Gemini Omni, Grok or an imported MP4).
+    pub realistic: crate::cloud_video::RealisticCfg,
     /// Voxtral: speech to text for the assistant (off by default).
     pub voxtral: crate::mistral::Voxtral,
     /// Timestral: local time-series forecasts.

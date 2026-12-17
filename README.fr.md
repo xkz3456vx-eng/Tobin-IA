@@ -3,7 +3,13 @@
 Le studio propose deux modes de création sur macOS, Windows et Linux.
 
 - **Animation 2D** transforme un sujet en français en scènes modifiables. Claude Opus prépare le scénario. Après relecture, le moteur Rust dessine le personnage, les décors et le logo. FFmpeg crée le MP4 H.264/AAC et les sous-titres SRT.
-- **Vidéo Wan 2.2** crée un seul plan d’environ cinq secondes à partir de votre description. Ce mode utilise ComfyUI sur votre ordinateur. Il ne nécessite aucun compte Claude.
+- **Vidéo réaliste** crée un plan à partir de votre description, avec le moteur de votre choix :
+  - **Wan 2.2** sur votre ordinateur via ComfyUI, gratuit ;
+  - **Google Gemini Omni Flash**, le remplaçant officiel de Veo dans l’API Gemini, payant ;
+  - **Grok Imagine**, payant ;
+  - un **MP4 importé**, créé par exemple dans Flow avec Veo.
+
+  Le studio y ajoute la voix et les sous-titres. Seule la description est envoyée, et le coût est affiché puis doit être accepté avant toute génération payante.
 
 Vous pouvez utiliser une voix existante avec ElevenLabs ou un serveur vocal local compatible, ou garder une vidéo silencieuse.
 

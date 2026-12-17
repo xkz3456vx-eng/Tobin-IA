@@ -31,7 +31,7 @@ impl App {
                             tabs(
                                 ui,
                                 &mut wan,
-                                &[(false, "Animation 2D"), (true, "Vidéo Wan 2.2")],
+                                &[(false, "Animation 2D"), (true, "Vidéo réaliste")],
                             );
                         },
                     );
@@ -278,7 +278,7 @@ impl App {
                 let subtitle = sb.map_or_else(
                     || {
                         if project.wan {
-                            "Wan 2.2".to_owned()
+                            "Vidéo réaliste".to_owned()
                         } else {
                             "Brouillon".to_owned()
                         }

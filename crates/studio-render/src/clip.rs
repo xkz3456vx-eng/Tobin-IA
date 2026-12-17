@@ -22,9 +22,16 @@ pub fn produce(
         .unwrap_or(studio_core::model::Format::Vertical);
     let ff = Ff::locate(&config.paths)?;
     on(Event::Started(Step::Frames));
-    let bytes = config
-        .comfy
-        .generate(&project.clip_description, format, cancel)?;
+    let bytes = match config.realistic.engine {
+        studio_core::cloud_video::Engine::Wan => {
+            config
+                .comfy
+                .generate(&project.clip_description, format, cancel)?
+        }
+        _ => config
+            .realistic
+            .generate(&project.clip_description, format, cancel)?,
+    };
     assemble(&ff, project, voice, root, config, bytes, cancel, on)
 }
 
@@ -55,10 +62,10 @@ fn assemble(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let dir = dir.join(format!("wan-{id}"));
+    let dir = dir.join(format!("plan-{id}"));
 
     let source = dir.join("source.mp4");
-    let mp4 = dir.join(format!("wan-{id}.mp4"));
+    let mp4 = dir.join(format!("plan-{id}.mp4"));
     let subtitles = mp4.with_extension("srt");
     std::fs::create_dir(&dir)?;
     std::fs::write(&source, bytes)?;
@@ -66,7 +73,7 @@ fn assemble(
         let clip = ff.probe(&source)?;
         if clip.width == 0 || clip.height == 0 || !(0.1..=60.0).contains(&clip.duration) {
             return Err(StudioError::Render(
-                "Aucun plan vidéo exploitable dans le fichier de ComfyUI.".into(),
+                "Aucun plan vidéo exploitable dans le fichier reçu.".into(),
             ));
         }
         check()?;
