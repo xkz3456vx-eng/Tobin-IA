@@ -100,23 +100,22 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 9.0;
                 ui.add_space((height - 180.0) / 2.0);
                 title(ui, "Votre idée en vidéo", if width < 840.0 { 32.0 } else { 38.0 });
-                ui.label(RichText::new("Créez une animation 2D avec votre personnage ou décrivez un plan vidéo à Wan 2.2.").size(16.0).color(rgb32(0xdce6ff)));
+                ui.label(RichText::new("Créez une animation 2D avec votre personnage ou décrivez un plan vidéo à Wan 2.2.").size(16.0).color(TEXT2));
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().button_padding.x = 14.0;
-                    let ink = rgb32(0x182862);
-                    let create = egui::Button::image_and_text(Icon::Plus.image(ui, 18.0, ink), RichText::new("Créer ma vidéo").font(title_font(15.0)).color(ink))
-                        .fill(Color32::WHITE).min_size(Vec2::new(0.0, 43.0));
+                    let create = egui::Button::image_and_text(Icon::Plus.image(ui, 18.0, Color32::WHITE), RichText::new("Créer ma vidéo").font(title_font(15.0)).color(Color32::WHITE))
+                        .fill(blue()).min_size(Vec2::new(0.0, 43.0));
                     if ui.add(create).clicked() {
                         self.screen = Screen::Subject;
                     }
-                    let demo = egui::Button::image_and_text(Icon::Play.image(ui, 16.0, Color32::WHITE), RichText::new("Essayer la démo").color(Color32::WHITE))
-                        .fill(Color32::from_white_alpha(20)).min_size(Vec2::new(0.0, 43.0));
+                    let demo = egui::Button::image_and_text(Icon::Play.image(ui, 16.0, TEXT), RichText::new("Essayer la démo").color(TEXT))
+                        .fill(NIGHT2).stroke(Stroke::new(1.0_f32, rgb32(0xD0D5DD))).min_size(Vec2::new(0.0, 43.0));
                     if ui.add_enabled(self.busy.is_none(), demo).clicked() {
                         self.open_demo();
                     }
                 });
-                ui.label(RichText::new("Démo gratuite, sans compte").size(13.0).color(rgb32(0xc8d7ff)));
+                ui.label(RichText::new("Démo gratuite, sans compte").size(13.0).color(TEXT2));
             });
         });
     }

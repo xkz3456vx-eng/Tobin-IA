@@ -30,17 +30,18 @@ use studio_render::raster;
 use studio_render::rig::Marks;
 use studio_render::scene::{logo_document, Composition};
 
-const NIGHT: Color32 = Color32::from_rgb(0x0c, 0x10, 0x1b);
-const NIGHT2: Color32 = Color32::from_rgb(0x15, 0x1b, 0x2a);
-const BORDER: Color32 = Color32::from_rgb(0x29, 0x32, 0x46);
-const TEXT: Color32 = Color32::from_rgb(0xf2, 0xf5, 0xfc);
-const MUTED: Color32 = Color32::from_rgb(0x96, 0xa4, 0xbf);
-const INPUT: Color32 = Color32::from_rgb(0x0d, 0x13, 0x21);
-const HOVER: Color32 = Color32::from_rgb(0x20, 0x2b, 0x42);
-const TEXT2: Color32 = Color32::from_rgb(0xb1, 0xbd, 0xd4);
-const OK: Color32 = Color32::from_rgb(0x52, 0xCE, 0x97);
-const WARN: Color32 = Color32::from_rgb(0xE8, 0xA3, 0x3D);
-const ERR: Color32 = Color32::from_rgb(0xFF, 0x82, 0x85);
+// Light, white-first palette: the brand colour is kept for accents only.
+const NIGHT: Color32 = Color32::from_rgb(0xF5, 0xF6, 0xF8); // canvas
+const NIGHT2: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF); // cards, sidebar, header
+const BORDER: Color32 = Color32::from_rgb(0xE4, 0xE7, 0xEC);
+const TEXT: Color32 = Color32::from_rgb(0x10, 0x18, 0x28);
+const MUTED: Color32 = Color32::from_rgb(0x8A, 0x93, 0xA3);
+const INPUT: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+const HOVER: Color32 = Color32::from_rgb(0xF2, 0xF4, 0xF7);
+const TEXT2: Color32 = Color32::from_rgb(0x47, 0x54, 0x67);
+const OK: Color32 = Color32::from_rgb(0x07, 0x94, 0x55);
+const WARN: Color32 = Color32::from_rgb(0xB5, 0x47, 0x08);
+const ERR: Color32 = Color32::from_rgb(0xD9, 0x2D, 0x20);
 
 // Brand colours of the interface (Réglages → Marque); Tobin IA blues by default.
 static PRIMARY: AtomicU32 = AtomicU32::new(0x0040FF);
@@ -52,26 +53,16 @@ fn rgb32(v: u32) -> Color32 {
 
 fn blue() -> Color32 {
     match PRIMARY.load(Ordering::Relaxed) {
-        0x0040FF => rgb32(0x365ce3),
+        0x0040FF => rgb32(0x2F5BEA),
         color => rgb32(color),
     }
 }
 
-fn cyan() -> Color32 {
-    rgb32(ACCENT.load(Ordering::Relaxed))
-}
-
+/// Accent for text, links and active items on a white background.
 fn light_blue() -> Color32 {
     match PRIMARY.load(Ordering::Relaxed) {
-        0x0040FF => rgb32(0x91adff),
-        _ => blue().lerp_to_gamma(Color32::WHITE, 0.48),
-    }
-}
-
-fn dark_blue() -> Color32 {
-    match PRIMARY.load(Ordering::Relaxed) {
-        0x0040FF => rgb32(0x2743ae),
-        _ => blue().lerp_to_gamma(Color32::BLACK, 0.4),
+        0x0040FF => rgb32(0x2448C8),
+        _ => blue().lerp_to_gamma(Color32::BLACK, 0.18),
     }
 }
 
@@ -299,29 +290,31 @@ fn style(ctx: &egui::Context) {
         vec!["grotesk".into(), "inter".into()],
     );
     ctx.set_fonts(fonts);
-    ctx.set_theme(egui::ThemePreference::Dark);
-    ctx.style_mut_of(egui::Theme::Dark, |s| {
+    ctx.set_theme(egui::ThemePreference::Light);
+    ctx.style_mut_of(egui::Theme::Light, |s| {
         let v = &mut s.visuals;
         v.panel_fill = NIGHT;
         v.window_fill = NIGHT2;
         v.extreme_bg_color = INPUT;
         v.faint_bg_color = NIGHT2;
-        v.selection.bg_fill = blue();
-        v.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        v.selection.bg_fill = blue().gamma_multiply(0.25);
+        v.selection.stroke = Stroke::new(1.0_f32, TEXT);
         v.hyperlink_color = light_blue();
         v.slider_trailing_fill = true;
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        v.widgets.inactive.weak_bg_fill = rgb32(0x202a40);
-        v.widgets.inactive.bg_fill = BORDER; // slider rails, checkbox and radio backgrounds
+        v.widgets.inactive.weak_bg_fill = NIGHT2;
+        v.widgets.inactive.bg_fill = rgb32(0xE4E7EC); // slider rails, checkbox and radio backgrounds
         v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, rgb32(0x394765));
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, rgb32(0xD0D5DD));
         v.widgets.hovered.weak_bg_fill = HOVER;
         v.widgets.hovered.bg_fill = HOVER;
-        v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        v.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, light_blue());
-        v.widgets.active.weak_bg_fill = dark_blue();
-        v.widgets.active.bg_fill = dark_blue();
+        v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, blue());
+        v.widgets.active.weak_bg_fill = rgb32(0xE8EEFD);
+        v.widgets.active.bg_fill = blue();
+        v.widgets.active.fg_stroke = Stroke::new(1.0_f32, TEXT);
+        v.widgets.active.bg_stroke = Stroke::new(1.0_f32, blue());
         v.widgets.open.weak_bg_fill = HOVER;
         for w in [
             &mut v.widgets.inactive,
@@ -334,6 +327,13 @@ fn style(ctx: &egui::Context) {
             w.expansion = 0.0;
         }
         v.window_corner_radius = CornerRadius::same(16);
+        v.window_shadow = egui::epaint::Shadow {
+            offset: [0, 4],
+            blur: 16,
+            spread: 0,
+            color: Color32::from_black_alpha(18),
+        };
+        v.popup_shadow = v.window_shadow;
         s.spacing.item_spacing = Vec2::new(12.0, 10.0);
         s.spacing.button_padding = Vec2::new(14.0, 8.0);
         s.spacing.interact_size = Vec2::new(40.0, 34.0);
@@ -354,11 +354,7 @@ fn style(ctx: &egui::Context) {
 }
 
 fn title(ui: &mut egui::Ui, text: &str, size: f32) {
-    ui.label(
-        RichText::new(text)
-            .font(title_font(size))
-            .color(Color32::WHITE),
-    );
+    ui.label(RichText::new(text).font(title_font(size)).color(TEXT));
 }
 
 fn caption(text: impl Into<String>) -> RichText {
@@ -422,12 +418,13 @@ fn section<R>(ui: &mut egui::Ui, heading: &str, add: impl FnOnce(&mut egui::Ui) 
 
 fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
     egui::Frame::default()
-        .fill(color.gamma_multiply(0.22))
-        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.6)))
+        .fill(color.gamma_multiply(0.10))
+        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.45)))
         .corner_radius(CornerRadius::same(255))
         .inner_margin(egui::Margin::symmetric(10, 3))
         .show(ui, |ui| {
-            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(Color32::WHITE)).extend());
+            let ink = color.lerp_to_gamma(Color32::BLACK, 0.35);
+            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(ink)).extend());
         });
 }
 
@@ -904,7 +901,7 @@ impl App {
                     egui::Label::new(
                         RichText::new(&self.cfg.brand.company_name)
                             .font(title_font(20.0))
-                            .color(Color32::WHITE),
+                            .color(TEXT),
                     )
                     .truncate(),
                 );
@@ -1122,7 +1119,7 @@ impl App {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(b) = &self.busy {
                     ui.add(egui::Spinner::new().size(14.0));
-                    ui.label(RichText::new(b).size(13.0).color(cyan()));
+                    ui.label(RichText::new(b).size(13.0).color(light_blue()));
                 } else {
                     ui.add(
                         egui::Label::new(RichText::new(&self.status).size(13.0).color(TEXT2))
@@ -1144,7 +1141,7 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("⚠").color(ERR).size(18.0));
-                    ui.add(egui::Label::new(RichText::new(e).color(Color32::WHITE)).wrap());
+                    ui.add(egui::Label::new(RichText::new(e).color(TEXT)).wrap());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Fermer").clicked() {
                             self.error = None;
@@ -1301,7 +1298,7 @@ impl App {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     for e in &errors {
-                        ui.label(RichText::new(format!("✗ {e}")).color(Color32::WHITE));
+                        ui.label(RichText::new(format!("✗ {e}")).color(TEXT));
                     }
                 });
             ui.add_space(10.0);
@@ -1426,7 +1423,7 @@ impl App {
                                             } else {
                                                 narr
                                             })
-                                            .color(Color32::WHITE),
+                                            .color(TEXT),
                                         );
                                         ui.add(
                                             egui::Label::new(caption(format!(
@@ -1772,7 +1769,7 @@ impl App {
                         for (step, state) in &self.steps {
                             let (icon, color) = match state {
                                 StepState::Waiting => ("○", MUTED),
-                                StepState::Running => ("●", cyan()),
+                                StepState::Running => ("●", blue()),
                                 StepState::Done => ("✓", OK),
                                 StepState::Failed => ("✗", ERR),
                             };
@@ -1790,7 +1787,7 @@ impl App {
                                     if *state == StepState::Waiting {
                                         TEXT2
                                     } else {
-                                        Color32::WHITE
+                                        TEXT
                                     },
                                 ));
                             });
@@ -2361,6 +2358,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    // The 1 px gaps between panels show the clear colour: keep it light like the canvas.
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        NIGHT.to_normalized_gamma_f32()
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(msg) = self.rx.try_recv() {
             self.handle(msg, ctx);
@@ -2369,25 +2371,28 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
         egui::SidePanel::left("nav")
+            .show_separator_line(false)
             .exact_width(223.0)
             .resizable(false)
             .frame(
                 egui::Frame::default()
-                    .fill(rgb32(0x101624))
+                    .fill(NIGHT2)
                     .stroke(Stroke::new(1.0_f32, BORDER))
                     .inner_margin(egui::Margin::symmetric(14, 18)),
             )
             .show(ctx, |ui| self.sidebar(ui));
         egui::TopBottomPanel::top("top")
+            .show_separator_line(false)
             .exact_height(64.0)
             .frame(
                 egui::Frame::default()
-                    .fill(NIGHT)
+                    .fill(NIGHT2)
                     .stroke(Stroke::new(1.0_f32, BORDER))
                     .inner_margin(egui::Margin::symmetric(28, 10)),
             )
             .show(ctx, |ui| self.top_bar(ui));
         egui::TopBottomPanel::bottom("status")
+            .show_separator_line(false)
             .exact_height(34.0)
             .frame(
                 egui::Frame::default()

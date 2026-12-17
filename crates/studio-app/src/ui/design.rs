@@ -81,7 +81,9 @@ pub(super) fn tabs<T: Copy + PartialEq>(
             let active = *selected == value;
             let response = ui.selectable_label(
                 active,
-                RichText::new(label).color(if active { Color32::WHITE } else { TEXT2 }),
+                RichText::new(label)
+                    .color(if active { super::light_blue() } else { TEXT2 })
+                    .strong(),
             );
             if response.clicked() {
                 *selected = value;
@@ -91,5 +93,5 @@ pub(super) fn tabs<T: Copy + PartialEq>(
     ui.add_space(10.0);
 }
 
-pub(super) const MINT: Color32 = Color32::from_rgb(90, 222, 194);
-pub(super) const VIOLET: Color32 = Color32::from_rgb(190, 156, 255);
+pub(super) const MINT: Color32 = Color32::from_rgb(0x0E, 0x93, 0x84);
+pub(super) const VIOLET: Color32 = Color32::from_rgb(0x6E, 0x4F, 0xE0);

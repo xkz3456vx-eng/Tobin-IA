@@ -195,6 +195,20 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - Vérifié par capture sous Xvfb.
 - Tests : 72 réussis, 1 ignoré.
 
+## Refonte claire de l'interface (17/12/2026, demande « trop full bleu… plus de blanc »)
+
+- Le thème passe en **clair** (`ThemePreference::Light`, `style_mut_of(Light)`) :
+  - fond `#F5F6F8` ; cartes, barre latérale, en-tête et pied de page blancs ;
+  - bordures `#E4E7EC` ;
+  - texte `#101828`, texte secondaire `#475467` ;
+  - états lisibles sur fond blanc : OK `#079455`, attention `#B54708`, erreur `#D92D20`.
+- Le **bleu ne sert plus qu'aux accents** : boutons principaux, élément actif, liens et courbes. `blue()` vaut `#2F5BEA` par défaut, et `light_blue()` devient l'accent foncé lisible sur blanc (`#2448C8`). Les fonctions `cyan` et `dark_blue` sont supprimées. La couleur de marque choisie par l'utilisateur reste prise en compte.
+- Textes autrefois blancs passés en `TEXT` : titres, nom de l'entreprise, narration des scènes, étapes de génération, messages d'erreur. Les pastilles utilisent leur couleur assombrie. L'onglet actif est en accent foncé, en gras. Les teintes `MINT` et `VIOLET` sont assombries pour rester lisibles.
+- Accueil : l'illustration `cover.svg` est recolorée en blanc et bleu très pâle. « Créer ma vidéo » est un bouton bleu plein, « Essayer la démo » un bouton blanc bordé.
+- Piège corrigé : eframe peint par défaut une couleur presque noire qui apparaissait dans l'interstice d'un pixel entre les panneaux. `App::clear_color` renvoie maintenant la couleur du fond. Les lignes de séparation des panneaux sont aussi désactivées, puisque les cadres ont déjà leur bordure.
+- Les **images de la vidéo** ne changent pas : elles gardent les couleurs de marque réglées dans Identité visuelle.
+- Vérifié par captures sous Xvfb : Accueil, Sujet, Scènes (démo), Statistiques, Assistant, Réglages et Guide. Tests : 72 réussis, 1 ignoré.
+
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 
 Demandes de la réunion du 17/12/2026 et de l'utilisateur :
