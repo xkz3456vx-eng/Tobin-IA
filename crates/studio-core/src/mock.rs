@@ -15,6 +15,15 @@ pub struct Mock {
 }
 
 pub fn serve(responses: Vec<(u16, String)>) -> Mock {
+    binary(
+        responses
+            .into_iter()
+            .map(|(status, body)| (status, body.into_bytes()))
+            .collect(),
+    )
+}
+
+pub fn binary(responses: Vec<(u16, Vec<u8>)>) -> Mock {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -48,10 +57,11 @@ pub fn serve(responses: Vec<(u16, String)>) -> Mock {
                 body: String::from_utf8_lossy(&buf).into_owned(),
             });
             let resp = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                 body.len()
             );
             let _ = reader.get_mut().write_all(resp.as_bytes());
+            let _ = reader.get_mut().write_all(&body);
         }
     });
     Mock { url, requests }

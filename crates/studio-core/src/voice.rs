@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 pub enum Voice {
     ElevenLabs(ElevenLabs),
+    Local(crate::local::Speech),
     /// Offline placeholder voice: silence of the estimated length (cached demo audio when available).
     Test,
 }
@@ -32,6 +33,9 @@ impl Voice {
                 voice_settings(style)
             ])
             .to_string(),
+            Voice::Local(s) => {
+                serde_json::json!(["speech", s.port, s.path, s.model, s.voice]).to_string()
+            }
             Voice::Test => "test-voice".into(),
         };
         let hash = Sha256::digest(format!("{id}\n{text}"));
@@ -47,7 +51,44 @@ impl Voice {
         pron: &BTreeMap<String, String>,
     ) -> Result<SceneAudio> {
         let text = clean_narration(&sb.scenes[i].narration, pron);
-        let key = self.cache_key(&text, sb.scenes[i].style_voix);
+        let neighbour = |j: Option<usize>| {
+            j.and_then(|j| sb.scenes.get(j))
+                .map(|s| clean_narration(&s.narration, pron))
+                .unwrap_or_default()
+        };
+        self.audio(
+            cache,
+            &text,
+            sb.scenes[i].style_voix,
+            &neighbour(i.checked_sub(1)),
+            &neighbour(Some(i + 1)),
+        )
+    }
+
+    pub fn clip_audio(
+        &self,
+        cache: &Path,
+        text: &str,
+        pron: &BTreeMap<String, String>,
+    ) -> Result<SceneAudio> {
+        self.audio(
+            cache,
+            &clean_narration(text, pron),
+            VoiceStyle::Neutre,
+            "",
+            "",
+        )
+    }
+
+    fn audio(
+        &self,
+        cache: &Path,
+        text: &str,
+        style: VoiceStyle,
+        previous: &str,
+        next: &str,
+    ) -> Result<SceneAudio> {
+        let key = self.cache_key(text, style);
         let path = cache.join(format!("{key}.audio"));
         let align_path = cache.join(format!("{key}.json"));
         let read_align = || {
@@ -65,26 +106,13 @@ impl Voice {
         std::fs::create_dir_all(cache)?;
         let (audio, alignment, billed_chars) = match self {
             Voice::ElevenLabs(el) => {
-                let neighbour = |j: Option<usize>| {
-                    j.and_then(|j| sb.scenes.get(j))
-                        .map(|s| clean_narration(&s.narration, pron))
-                        .unwrap_or_default()
-                };
-                let t = el.tts(
-                    &text,
-                    sb.scenes[i].style_voix,
-                    &neighbour(i.checked_sub(1)),
-                    &neighbour(Some(i + 1)),
-                )?;
+                let t = el.tts(text, style, previous, next)?;
                 (t.audio, t.alignment, text.chars().count())
             }
+            Voice::Local(server) => (server.speak(text)?, None, 0),
             Voice::Test => {
                 let dur = text.chars().count() as f64 / CHARS_PER_SECOND;
-                (
-                    silent_wav(dur),
-                    Some(Alignment::proportional(&text, dur)),
-                    0,
-                )
+                (silent_wav(dur), Some(Alignment::proportional(text, dur)), 0)
             }
         };
         if let Some(a) = &alignment {

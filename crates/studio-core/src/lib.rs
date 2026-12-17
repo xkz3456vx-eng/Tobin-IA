@@ -4,6 +4,7 @@ pub mod claude;
 pub mod config;
 pub mod elevenlabs;
 pub mod error;
+pub mod local;
 pub mod model;
 pub mod project;
 pub mod secrets;

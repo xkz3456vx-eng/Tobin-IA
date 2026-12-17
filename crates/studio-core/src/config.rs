@@ -9,6 +9,8 @@ use std::path::PathBuf;
 pub struct Config {
     pub claude: ClaudeCfg,
     pub elevenlabs: ElevenCfg,
+    pub local_voice: crate::local::Speech,
+    pub comfy: crate::local::Comfy,
     pub paths: Paths,
     pub video: VideoCfg,
     /// Company identity: everything a reseller changes to rebrand the studio.
@@ -360,6 +362,9 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
+        if !self.local_voice.path_valid() {
+            return Err(StudioError::Config("Dans Paramètres voix, entrez uniquement le chemin local du service, sans adresse ni clé.".into()));
+        }
         let path = Self::path()
             .ok_or_else(|| StudioError::Config("dossier de configuration introuvable".into()))?;
         std::fs::create_dir_all(path.parent().unwrap())?;

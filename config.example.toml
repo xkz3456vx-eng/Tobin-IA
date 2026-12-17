@@ -66,3 +66,16 @@ loudnorm = true
 [pronunciations]
 # "n8n" = "n huit n"
 # Prononciation de « Tobin IA » : à confirmer à l'écoute avec la voix choisie.
+
+# Serveur vocal local compatible OpenAI Audio Speech, sans authentification.
+# Le mode hors ligne a priorité. Aucun paramètre ne doit contenir de clé.
+[local_voice]
+enabled = false
+port = 8000
+path = "/v1/audio/speech"
+model = ""
+voice = ""
+
+# Mode vidéo Wan 2.2 TI2V 5B, sur cet ordinateur uniquement.
+[comfy]
+port = 8188

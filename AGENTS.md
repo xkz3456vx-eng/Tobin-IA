@@ -1,6 +1,6 @@
 # Tobin IA Vidéo Studio — note de passation (pour Codex et tout autre agent)
 
-Application de bureau Rust (eframe/egui, interface en français) : l'utilisateur saisit un sujet, l'app produit **une** vidéo 2D animée (MP4 H.264/AAC, 9:16 ou 16:9, + SRT). Elle laisse relire et modifier le scénario ou une scène avant l'export. L'utilisateur publie lui-même.
+Application de bureau Rust (eframe/egui, interface en français). Le parcours 2D transforme un sujet en animation avec scènes modifiables (MP4 H.264/AAC, 9:16 ou 16:9, avec SRT). Sur demande explicite de l’utilisateur, un deuxième parcours produit un plan Wan 2.2 à partir d’une description saisie directement. L’utilisateur publie lui-même.
 
 Branche de travail : `claude/trusting-einstein-b7dfiy`. Langue : français pour l'interface, la doc et les messages à l'utilisateur.
 
@@ -8,25 +8,27 @@ Branche de travail : `claude/trusting-einstein-b7dfiy`. Langue : français pour 
 
 - **Aucune publication** : ni comptes sociaux, ni OAuth, ni planification, ni envoi de fichier. L'app n'envoie rien après l'export.
 - **Claude Opus uniquement** pour le scénario/storyboard ; l'identifiant du modèle est configurable ; **jamais de repli silencieux vers Sonnet** (pas de `fallbacks` côté serveur). Un refus est affiché tel quel.
-- **ElevenLabs uniquement** pour la narration, avec un `voice_id` existant et autorisé. L'app ne crée ni ne clone de voix. Les horodatages audio calent lèvres et sous-titres.
-- **Aucun générateur d'images ou de vidéos**, pas d'avatar photoréaliste. Le personnage est un rig SVG animé localement.
+- **Narration** avec une voix existante et autorisée. Choix explicite entre ElevenLabs et un serveur local compatible OpenAI Audio Speech sans clé (sortie WAV). Mode hors ligne disponible. Aucune création ni aucun clonage de voix. Aucun repli automatique sur un service payant.
+- **Animation 2D** par rig SVG local uniquement. **Vidéo Wan 2.2** sur choix explicite via ComfyUI local. Seule la description du plan va dans le graphe Wan. Aucun document, scénario, prompt système ou texte de narration à joindre à cette demande. Aucun autre générateur.
 - `prompts/systeme-video.md` est envoyé **mot pour mot** dans le champ système (`SYSTEM_PROMPT` via `include_str!` dans `studio-core/src/claude.rs`). Le sujet et les documents passent **à part** comme données utilisateur (balises `<sujet>`, `<document>`, `<demande>`, `</` neutralisé), jamais concaténés au prompt système. Ne pas modifier ce prompt sans demande explicite.
 - La sortie de Claude est du JSON validé (JSON Schema `schemas/storyboard.schema.json`, puis serde `deny_unknown_fields`, puis règles Rust). Pas de SVG libre, pas de code, pas de `custom_svg`/`photo`.
 - **Clés** : uniquement trousseau système ou variables `ANTHROPIC_API_KEY` / `ELEVENLABS_API_KEY`. Jamais dans le code, la config, les logs, les messages d'erreur ni la conversation. **Aucun appel payant sans accord explicite de l'utilisateur.**
 - Ne pas committer les photos du directeur ni les captures des sites concurrents.
-- Après chaque modification importante : audit de sécurité (skill Cloudflare `security-audit`), corriger les failles confirmées, relancer tests et non-régression ; ne pas considérer une tâche terminée tant qu'une faille critique confirmée reste ouverte.
+- Relancer les tests après modification. L’utilisateur a retiré l’audit de sécurité du périmètre de cette intervention. Les pistes historiques ci-dessous restent ouvertes.
 - Pas de Wine : paquets Mac et Windows natifs uniquement.
 
 ## Architecture
 
 Workspace Cargo, 3 crates :
-- `crates/studio-core` : modèle, validation, config, secrets (trousseau), clients Claude (API + CLI Claude Code + CLI Codex), ElevenLabs, cache audio (SHA-256), texte/sous-titres/visèmes, timeline, projet.
-- `crates/studio-render` : rig du personnage (`rig.rs`), compilateur de scène (`scene.rs`), rastérisation resvg (`raster.rs`), FFmpeg/FFprobe (`ffmpeg.rs`), pipeline (`pipeline.rs`).
+- `crates/studio-core` : modèle, validation, config, secrets (trousseau), clients Claude (API + CLI Claude Code + CLI Codex), ElevenLabs, services locaux (`local.rs`), cache audio (SHA-256), texte/sous-titres/visèmes, timeline, projet.
+- `crates/studio-render` : rig du personnage (`rig.rs`), compilateur de scène (`scene.rs`), rastérisation resvg (`raster.rs`), FFmpeg/FFprobe (`ffmpeg.rs`), pipeline 2D (`pipeline.rs`), assemblage d’un plan Wan (`clip.rs`).
 - `crates/studio-app` : interface egui (`ui.rs`) et CLI clap (binaire `tobin-studio`).
 
 Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/storyboard.schema.json`, `tobin_facts.md` (faits de marque validés), `config.example.toml`, `assets/` (logo, rig, polices OFL), `examples/demo/` (storyboard + audio de test espeak-ng), `packaging/{macos,windows}/`, `.github/workflows/ci.yml`, `README.fr.md`.
 
 ## Ce qui est fait (vérifié sous Linux)
+
+- Connecteurs locaux limités à 127.0.0.1 sans clé ni redirection. Tests avec serveurs HTTP simulés pour la voix WAV et la file ComfyUI (Wan 2.2 TI2V 5B). Assemblage FFmpeg et contrôle FFprobe exécutés avec un MP4 de test, en silence et avec une piste WAV en cache plus longue que le plan. Les sous-titres du plan parlé sont dans un SRT distinct.
 
 - Démo hors ligne de 16,6 s (9:16 et 16:9), contrôlée par FFprobe (dimensions, codecs, durée ±0,2 s), SRT exporté.
 - Accueil avec sélecteur « Essayer la démo » / « Créer ma vidéo » et vignettes locales. Guide en trois onglets, choix de l’accès Claude et de la voix, commandes de scène en français. Les détails techniques restent repliés.
@@ -45,6 +47,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 2. **Windows jamais lancé sur un vrai PC.**
 3. **CI GitHub Actions** : tous les workflows échouent au démarrage car le compte GitHub est verrouillé pour un problème de facturation (« account is locked due to a billing issue »). À débloquer par l'utilisateur (github.com/settings/billing). Une fois débloqué : relancer la CI et vérifier les artefacts `.dmg`, `.zip` Windows, archive Linux.
 4. **Parcours réel jamais exécuté** : appels réels à Claude (API, Claude Code, Codex) et à ElevenLabs. Le test ElevenLabs doit être fait par l'utilisateur avec sa clé (Guide → Paramètres voix → Avec une voix de mon compte ElevenLabs → Afficher mes voix). Il faut aussi un `voice_id` et valider à l'écoute la prononciation de « Tobin IA ».
+   Le serveur vocal réel reste à choisir et à essayer. Ne pas annoncer une compatibilité générale avec les logiciels nommés VoiceStudio. Il reste à exécuter le graphe Wan avec ComfyUI et ses modèles sur une machine adaptée. La vérification du port seul ne valide aucun modèle.
 5. **Audit de sécurité partiel** : seule la version réduite a tourné. Restent la passe transversale, la recherche de variantes, la vérification d'atteignabilité des 9 alertes de dépendances (7 « non maintenu », 2 risques de blocage dans `quick-xml` 0.30 via accessibilité Linux `accesskit_unix`), et ces pistes ouvertes : limites de taille/profondeur/nombre de scènes d'un storyboard avant parsing et rendu ; `Event::Frames` avec `total == 0` (division dans `main.rs`) ; échappement `esc()` de tous les champs texte ; validation de l'alignement audio lu depuis le cache disque ; panique possible dans `ui.rs` (`Msg::Scene` indexe `sb.scenes[i]` si des scènes sont supprimées pendant une requête).
 6. Personnage limité à un humain (pas d'animal ni de robot).
 7. Dépendance Linux à l'exécution : `libxkbcommon-x11-0`. FFmpeg doit être installé séparément sous Linux (inclus dans les paquets Mac et Windows).

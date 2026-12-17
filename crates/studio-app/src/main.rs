@@ -44,7 +44,7 @@ enum Cmd {
         #[arg(long, default_value = "out/demo_9x16.mp4")]
         out: PathBuf,
     },
-    /// Sujet → Claude Opus (storyboard) → ElevenLabs (voix) → MP4. Appels payants.
+    /// Sujet → Claude Opus (storyboard) → voix sélectionnée → MP4. Appels payants possibles.
     Generate {
         #[arg(long)]
         sujet: String,
@@ -56,10 +56,10 @@ enum Cmd {
         duree: u32,
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Voix de test hors ligne au lieu d'ElevenLabs.
+        /// Force le mode hors ligne pour la voix.
         #[arg(long)]
         voix_test: bool,
-        /// S'arrête après le storyboard (aucun appel ElevenLabs, pas de rendu).
+        /// S'arrête après le storyboard (sans narration ni rendu).
         #[arg(long)]
         storyboard_seul: bool,
     },
@@ -124,8 +124,13 @@ fn main() {
 }
 
 fn voice(cfg: &Config, test: bool) -> Result<Voice> {
-    if test {
+    if test || cfg.elevenlabs.offline {
         Ok(Voice::Test)
+    } else if cfg.local_voice.enabled {
+        if let Some(issue) = cfg.local_voice.issue() {
+            return Err(studio_core::StudioError::Config(issue.into()));
+        }
+        Ok(Voice::Local(cfg.local_voice.clone()))
     } else {
         Ok(Voice::ElevenLabs(ElevenLabs::new(
             &cfg.elevenlabs,

@@ -129,7 +129,7 @@ pub fn produce(
             if a.billed_chars > 0 {
                 format!(", {} caractères envoyés à ElevenLabs", a.billed_chars)
             } else {
-                " (cache ou voix de test)".into()
+                " (voix locale, cache ou test)".into()
             }
         )));
         billed += a.billed_chars;

@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 pub struct Project {
     pub id: String,
     pub subject: String,
+    pub wan: bool,
+    pub clip_description: String,
+    pub clip_narration: String,
     /// (file name, text)
     pub documents: Vec<(String, String)>,
     pub format: Option<Format>,
