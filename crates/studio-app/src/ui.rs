@@ -4,6 +4,7 @@ mod design;
 mod guide;
 mod home;
 mod labels;
+mod mic;
 mod mistral;
 mod stats;
 mod wan;
@@ -256,6 +257,8 @@ struct App {
     brain: studio_core::assistant::Brain,
     question: String,
     audio_path: String,
+    /// Live microphone capture for the assistant (dropping it stops the microphone).
+    recording: Option<mic::Recording>,
 }
 
 fn texture(ctx: &egui::Context, name: &str, w: u32, h: u32, rgba: &[u8]) -> TextureHandle {
@@ -541,6 +544,7 @@ impl App {
             brain: Default::default(),
             question: String::new(),
             audio_path: String::new(),
+            recording: None,
         };
         app.stats = studio_core::stats::load(&app.data_dir);
         app.brain = studio_core::assistant::Brain::load(&app.data_dir);

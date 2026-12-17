@@ -51,7 +51,7 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 ## Session du 17/12/2026 (Claude, sous Linux, aucun Mac disponible)
 
 - Dépôt contrôlé : HEAD 37850d1, arbre propre, `trusting-einstein` et `admiring-allen` identiques au départ. Aucun .dmg présent dans le conteneur, donc **aucun test macOS**.
-- Prérequis de compilation Linux : `libdbus-1-dev` et `pkg-config` (sinon `libdbus-sys` échoue).
+- Prérequis de compilation Linux : `libdbus-1-dev`, `pkg-config` et, depuis le micro, `libasound2-dev` (sinon `libdbus-sys` ou `alsa-sys` échoue).
 - `cargo fmt --check` OK, `cargo clippy --workspace --release -D warnings` OK, `cargo test --workspace --release` : **49 réussis, 1 ignoré**.
 - Démo CLI hors ligne 9:16 (1080×1920) et 16:9 (1920×1080) : H.264 + AAC, 16,55 s selon FFprobe, SRT produit.
 - Scripts de paquet : `bash -n` et `shellcheck -S warning` OK pour `build-dmg.sh`, `fetch-static.sh` et `build-zip.sh`. `finder-layout.py` compile. Le plist indique `LSMinimumSystemVersion` 12.0 pour arm64 et 11.0 pour x86_64, comme le README.
@@ -162,14 +162,20 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
   - Le modèle ajoute au plus deux lignes « MÉMORISER : … » par réponse. Elles sont retirées du texte affiché, stockées avec leur date et dédoublonnées sans tenir compte des majuscules. Au plus 100 faits.
   - L'interface affiche chaque fait avec un bouton « Oublier » et propose « Effacer la conversation ». Les 12 derniers messages sont renvoyés avec chaque question.
 - Interface : écran Marketing → Assistant, avec défilement collé en bas. On y trouve le choix du fournisseur et du modèle, l'avertissement de coût et d'envoi des données pour Mistral et Claude, la mémoire, la conversation et la saisie. En cas d'erreur, la question revient dans le champ.
-- **Voxtral** : dictée par **fichier audio** (chemin ou glisser-déposer) qui remplit la question.
-  - **Pas de micro en direct** : il faudrait une nouvelle dépendance (`cpal`) et, sur Mac, `NSMicrophoneUsageDescription` dans le plist de `build-dmg.sh`. C'est l'étape suivante, à valider sur un vrai Mac.
+- **Voxtral** : dictée par fichier audio (chemin ou glisser-déposer) ou **au micro en direct** (17/12/2026, demande « Micro en direct »). Dans les deux cas, la transcription remplit la question, que l'utilisateur relit avant de l'envoyer.
+  - Le micro passe par `ui/mic.rs` avec la nouvelle dépendance `cpal` 0.18. Sur Mac, elle utilise les liaisons `objc2`, sans bindgen ni SDK à la compilation.
+  - Les échantillons restent en mémoire, plafonnés à 5 minutes, puis sont mixés en mono et encodés en WAV 16 bits (`wav_mono16`, testé). Rien n'est écrit sur disque.
+  - Interface : « Parler au micro », puis compteur, « Arrêter et transcrire » et « Annuler ».
+  - `NSMicrophoneUsageDescription` est ajouté au plist de `build-dmg.sh`. Sans lui, macOS refuse l'accès au micro.
+  - Linux : `libasound2-dev` est nécessaire à la compilation (ALSA). Il est ajouté à la CI et au README.
+  - Vérifié : `cargo check -p cpal` passe pour `aarch64-apple-darwin`, `x86_64-apple-darwin` et `x86_64-pc-windows-gnu`. Le contrôle complet du binaire pour ces cibles échoue sur `ring`, qui demande un compilateur C par cible (Zig ou mingw, non installés ici). C'est une limite existante, sans rapport avec `cpal`.
+  - **Pas vérifié** : la capture réelle, faute de micro dans le conteneur, et la demande d'autorisation sur un vrai Mac. À essayer sur le MacBook avec le disque recompilé.
 - Vérifié :
   - 4 tests unitaires : extraction et dédoublonnage de la mémoire ; prompt dédié, données neutralisées et historique plafonné ; API Messages de Claude avec clé masquée ; serveur local éteint sans repli.
   - **Essai complet sous Xvfb** avec un faux serveur OpenAI local sur le port 11434 : la réponse s'affiche et le fait est retenu. Dans la seconde requête, la mémoire et l'historique partent bien avec la question.
   - **Aucun appel réel** à Claude, à Mistral ni à un vrai modèle local.
 - Piège de test noté : `let r = &m.requests.lock().unwrap()[0];` garde le verrou du serveur simulé jusqu'à la fin de la fonction, et une seconde requête reste alors bloquée. Il faut faire `.clone()` à la place.
-- Tests : 70 réussis, 1 ignoré.
+- Tests : 71 réussis, 1 ignoré (dont le test WAV du micro).
 
 ## Évolution demandée : « Tobin AI Marketing » (EN ATTENTE D'ARBITRAGE, rien n'est codé)
 

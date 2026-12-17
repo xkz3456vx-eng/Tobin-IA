@@ -33,6 +33,47 @@ impl App {
         });
     }
 
+    fn microphone(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        match &self.recording {
+            None => {
+                if ui
+                    .add_enabled(self.busy.is_none(), egui::Button::new("Parler au micro"))
+                    .on_hover_text(
+                        "Enregistre votre voix, puis Voxtral la transcrit dans la question.",
+                    )
+                    .clicked()
+                {
+                    match super::mic::Recording::start() {
+                        Ok(r) => self.recording = Some(r),
+                        Err(e) => self.error = Some(e),
+                    }
+                }
+            }
+            Some(r) => {
+                let s = r.started.elapsed().as_secs();
+                ui.label(
+                    RichText::new(format!("Enregistrement en cours… {}:{:02}", s / 60, s % 60))
+                        .color(ERR),
+                );
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                if primary(ui, true, "Arrêter et transcrire").clicked() {
+                    let wav = self
+                        .recording
+                        .take()
+                        .map(super::mic::Recording::finish)
+                        .unwrap_or_default();
+                    let v = self.cfg.voxtral.clone();
+                    self.spawn("Voxtral transcrit votre voix…", ctx, move |tx, _| {
+                        let _ = tx.send(Msg::Transcript(v.transcribe(&wav, "micro.wav")));
+                    });
+                }
+                if ui.button("Annuler").clicked() {
+                    self.recording = None;
+                }
+            }
+        }
+    }
+
     pub(super) fn assistant_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let dropped = ctx.input(|i| {
             i.raw
@@ -199,6 +240,7 @@ impl App {
                     "Pour dicter, activez Voxtral dans Réglages → Mistral.",
                 ));
             } else {
+                ui.horizontal_wrapped(|ui| self.microphone(ui, ctx));
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
                         input(&mut self.audio_path)

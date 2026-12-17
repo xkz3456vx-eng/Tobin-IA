@@ -17,7 +17,7 @@ jobs:
       - name: Rust stable
         run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
       - name: Dépendances système et FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libdbus-1-dev ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libdbus-1-dev libasound2-dev ffmpeg
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests (dont la vidéo de démo 9:16 et 16:9 contrôlée par FFprobe)

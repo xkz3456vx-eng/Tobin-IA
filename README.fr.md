@@ -44,7 +44,7 @@ Prérequis communs : Rust stable (https://rustup.rs, `rustup default stable`) et
 |---|---|---|
 | macOS | `brew install ffmpeg` | `xcode-select --install` |
 | Windows 10/11 | `winget install Gyan.FFmpeg` (ou `choco install ffmpeg`), puis rouvrir le terminal | Build Tools for Visual Studio, charge « Développement Desktop en C++ » |
-| Debian / Ubuntu | `sudo apt install ffmpeg` | compilation : `sudo apt install build-essential pkg-config libdbus-1-dev` ; exécution : `libxkbcommon-x11-0` (X11) et un service Secret Service (GNOME Keyring, KeePassXC…) pour le trousseau |
+| Debian / Ubuntu | `sudo apt install ffmpeg` | compilation : `sudo apt install build-essential pkg-config libdbus-1-dev libasound2-dev` ; exécution : `libxkbcommon-x11-0` (X11) et un service Secret Service (GNOME Keyring, KeePassXC…) pour le trousseau |
 | Fedora | `sudo dnf install ffmpeg-free` (ou `ffmpeg` via RPM Fusion) | `sudo dnf install dbus-devel pkgconf` |
 | Arch | `sudo pacman -S ffmpeg` | `sudo pacman -S dbus` |
 
@@ -190,7 +190,7 @@ L’assistant analyse vos statistiques et vous conseille. Il ne publie rien.
 - **Pas de bascule** : il n’y a jamais de passage automatique d’un modèle à un autre. Le scénario des vidéos reste écrit par Claude Opus.
 - **Contexte** : il reçoit le résumé de l’écran Statistiques et les prévisions Timestral déjà calculées.
 - **Mémoire** : il retient ce qu’il apprend sur votre activité. Chaque élément reste visible et peut être oublié, et vous pouvez effacer la conversation.
-- **Dictée** : activez Voxtral (Réglages → Mistral), puis glissez un fichier audio ou indiquez son chemin. La transcription remplit la question. L’enregistrement direct au micro n’est pas encore disponible.
+- **Dictée** : activez Voxtral (Réglages → Mistral), puis cliquez sur **Parler au micro** et sur **Arrêter et transcrire**. Vous pouvez aussi glisser un fichier audio. La transcription remplit la question, que vous relisez avant de l’envoyer. L’enregistrement reste en mémoire, est limité à 5 minutes et n’est jamais écrit sur le disque. Sur Mac, macOS demande l’autorisation d’accès au micro à la première utilisation.
 
 ## Mistral : Voxtral et Timestral (facultatif)
 

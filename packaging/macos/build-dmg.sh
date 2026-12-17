@@ -74,6 +74,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>x86_64</key><string>11.0</string>
   </dict>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Le micro sert uniquement à dicter vos questions à l’assistant. L’audio est transcrit par Voxtral, selon le mode choisi dans les réglages.</string>
 </dict></plist>
 PLIST
 
