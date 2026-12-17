@@ -51,7 +51,10 @@ Fichiers clés : `prompts/systeme-video.md`, `prompts/personnage.md`, `schemas/s
 - Prérequis de compilation Linux : `libdbus-1-dev` et `pkg-config` (sinon `libdbus-sys` échoue).
 - `cargo fmt --check` OK, `cargo clippy --workspace --release -D warnings` OK, `cargo test --workspace --release` : **49 réussis, 1 ignoré**.
 - Démo CLI hors ligne 9:16 (1080×1920) et 16:9 (1920×1080) : H.264 + AAC, 16,55 s selon FFprobe, SRT produit.
-- Scripts de paquet : `bash -n` OK pour `build-dmg.sh`, `fetch-static.sh` et `build-zip.sh`, `finder-layout.py` compile. Shellcheck n'était pas disponible.
+- Scripts de paquet : `bash -n` et `shellcheck -S warning` OK pour `build-dmg.sh`, `fetch-static.sh` et `build-zip.sh`. `finder-layout.py` compile. Le plist indique `LSMinimumSystemVersion` 12.0 pour arm64 et 11.0 pour x86_64, comme le README.
+- GitHub, consulté par API le 17/12/2026 : 0 release, 0 artefact. Les 3 dernières exécutions de la CI (`trusting-einstein`, dernière à 07:46 UTC) n'ont pas démarré : « account is locked due to a billing issue ». Aucun .dmg n'est donc téléchargeable.
+- Le correctif de `ui.rs` est compilé et validé par Clippy, mais il n'a pas été essayé dans l'interface : il reste à vérifier sur un écran réel.
+- Contrôles `esc()` : `{family}` ne reçoit que des constantes (`Inter`, `Space Grotesk`), et aucun attribut SVG du rendu n'est entre guillemets simples.
 - Sécurité, deux constats **confirmés et corrigés** :
   1. `ui.rs` : le menu Actions reste actif pendant une requête au réalisateur. Supprimer ou déplacer une scène faisait paniquer `sb.scenes[i]` ou écrasait une autre scène. La requête emporte maintenant la scène d'origine, et la réponse n'est appliquée que si la scène est inchangée. Sinon, un message est affiché.
   2. `voice.rs` : l'alignement relu depuis le cache disque n'était pas filtré par `is_consistent()`, et un JSON incohérent faisait paniquer `text::words()`. Le filtre est ajouté et couvert par le test `damaged_cached_alignment_is_ignored`.
