@@ -9,6 +9,7 @@ pub mod error;
 pub mod facebook;
 pub mod instagram;
 pub mod local;
+pub mod logo_gen;
 pub mod mistral;
 pub mod model;
 pub mod project;

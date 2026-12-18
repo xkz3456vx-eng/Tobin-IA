@@ -122,7 +122,7 @@ tobin-studio planche --out out/personnage.png                              # tou
 | Nom de l'entreprise | barre latérale |
 | Nom du logiciel | titre de la fenêtre |
 | Texte sur la tenue | inscription sur la tenue du personnage (la taille s'adapte aux noms longs) |
-| Logo (SVG, PNG ou JPEG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; il suffit de glisser le fichier sur la fenêtre Réglages. Un PNG à fond transparent donne le meilleur rendu, et la taille est limitée à 10 Mo. Pas encore de logo ? Ouvrez « Pas encore de logo ? », copiez le prompt dans ChatGPT ou Gemini, puis glissez le PNG obtenu. |
+| Logo (SVG, PNG ou JPEG) | filigrane et badge de chaque image, insigne sur la tenue, icône de la fenêtre ; il suffit de glisser le fichier sur la fenêtre Réglages. Un PNG à fond transparent donne le meilleur rendu, et la taille est limitée à 10 Mo. Pas encore de logo ? Décrivez-le et cliquez sur « Proposer des logos » : Grok Imagine (xAI, clé `XAI_API_KEY`, environ 0,06 $ pour 3 propositions, coût à accepter) en dessine trois, puis « Utiliser ce logo ». Autre méthode : copier le prompt dans ChatGPT ou Gemini, puis glisser le PNG obtenu. |
 | Faits autorisés pour l'IA | seuls faits que l'IA peut affirmer sur l'entreprise |
 | Consignes du scénario | le studio utilise les consignes d’origine. Pour une ancienne configuration personnalisée, cliquez sur « Rétablir les consignes d’origine ». |
 | Couleur principale et d'accent | thème de l'interface, pastilles de texte, accessoires, décors et mot en cours des sous-titres |
@@ -132,13 +132,15 @@ Un texte vide reprend la version d’origine. Personnalisez les faits de marque 
 
 ### Créer son propre personnage ou sa mascotte
 
-**Réglages → Personnage ou mascotte** :
+**Réglages → Personnage ou mascotte** : décrivez la mascotte et/ou ajoutez une photo du visage (JPEG ou PNG, 5 Mo au plus, glisser-déposer accepté), puis « Créer la mascotte avec Claude Haiku ». La photo est envoyée à Anthropic, uniquement pour choisir peau, coiffure, barbe, lunettes et couleurs, après accord de la personne photographiée. Le résultat reste un personnage dessiné, pas un portrait. Accès : clé Anthropic ou Claude Code.
+
+Autre méthode, sans envoi de photo :
 
 1. « Copier le prompt pour ChatGPT ou Gemini », puis collez-le dans l'une de ces IA (le texte est aussi dans `prompts/personnage.md`).
 2. L'IA pose ses questions une par une : entreprise, personnalité, peau, coiffure, barbe, lunettes, couleurs de la tenue, texte sur la tenue. Elle résume la mascotte et vous demande de valider.
 3. Elle renvoie une fiche JSON : collez-la dans le champ prévu, puis « Appliquer la fiche ». L'aperçu montre toutes les poses et expressions ; « Enregistrer les réglages » la conserve.
 
-La fiche est vérifiée avant usage : options connues seulement (coiffure `none`/`short`/`long`, barbe `none`/`moustache`/`short`), couleurs `#RRGGBB`, texte de 24 caractères au plus. Le personnage reste un dessin animé par le logiciel (poses, expressions, synchronisation des lèvres) : aucune image n'est générée par l'application. « Rétablir le personnage Tobin IA » revient au personnage d'origine.
+La fiche est vérifiée avant usage : options connues seulement (coiffure `none`/`short`/`long`, barbe `none`/`moustache`/`short`), couleurs `#RRGGBB`, texte de 24 caractères au plus. Le personnage reste un dessin animé par le logiciel (poses, expressions, synchronisation des lèvres) : l'application ne génère aucune image du personnage. « Rétablir le personnage Tobin IA » revient au personnage d'origine.
 
 ## Choisir le scénario et la voix
 
@@ -193,6 +195,7 @@ L’assistant analyse vos statistiques et vous conseille. Il ne publie rien.
 
 - **Modèle au choix** :
   - **local et gratuit** : Ollama ou LM Studio, par exemple `ollama pull mistral-small3.2`, puis vous indiquez ce nom. Rien ne quitte l’ordinateur ;
+  - **Claude Code** : votre abonnement Claude, sans clé API (lancez `claude` une fois pour vous connecter). La question, la mémoire et le résumé des statistiques partent chez Anthropic ;
   - **Mistral** ou **Claude** par API, avec chaque question facturée. La question, la mémoire et le résumé des statistiques sont alors envoyés au fournisseur.
 - **Pas de bascule** : il n’y a jamais de passage automatique d’un modèle à un autre. Le scénario des vidéos reste écrit par Claude Opus.
 - **Contexte** : il reçoit le résumé de l’écran Statistiques et les prévisions Timestral déjà calculées.

@@ -183,6 +183,7 @@ enum Msg {
     Assistant(String, Result<String>),
     Transcript(Result<String>),
     Character(Result<(studio_core::config::CharacterSheet, Usage)>),
+    Logos(Result<Vec<Vec<u8>>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -235,6 +236,12 @@ struct App {
     character_sheet: String,
     /// Free description of the mascot, sent to Claude Haiku.
     mascot_desc: String,
+    /// Face photo the mascot is drawn from, and the consent of the person photographed.
+    mascot_photo: String,
+    photo_ok: bool,
+    /// What the client wants for the logo, then the proposals saved in `<data_dir>/logos`.
+    logo_desc: String,
+    logo_props: Vec<(PathBuf, TextureHandle)>,
     logo: TextureHandle,
     sheet: Option<TextureHandle>,
     /// Cached so the OS keychain is not read on every frame.
@@ -533,6 +540,10 @@ impl App {
             new_pron: Default::default(),
             character_sheet: String::new(),
             mascot_desc: String::new(),
+            mascot_photo: String::new(),
+            photo_ok: false,
+            logo_desc: String::new(),
+            logo_props: Vec::new(),
             logo: texture(&cc.egui_ctx, "logo", w, h, &rgba),
             sheet: None,
             keys: [KeySource::Missing; 12],
@@ -622,6 +633,16 @@ impl App {
                         }
                         self.fail(e);
                     }
+                }
+            }
+            Msg::Logos(r) => {
+                self.busy = None;
+                match r.and_then(|images| self.save_logos(ctx, images)) {
+                    Ok(n) => {
+                        self.status =
+                            format!("{n} propositions de logo : choisissez celle à utiliser.")
+                    }
+                    Err(e) => self.fail(e),
                 }
             }
             Msg::Character(r) => {
@@ -888,6 +909,33 @@ impl App {
 
     fn claude_ready(&self) -> bool {
         self.script_issue().is_none()
+    }
+
+    /// Saves the logo proposals in `<data_dir>/logos` and prepares their thumbnails.
+    fn save_logos(&mut self, ctx: &egui::Context, images: Vec<Vec<u8>>) -> Result<usize> {
+        let dir = self.data_dir.join("logos");
+        std::fs::create_dir_all(&dir)?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        self.logo_props.clear();
+        for (i, bytes) in images.iter().enumerate() {
+            let ext = match studio_core::config::image_mime(bytes) {
+                Some("image/png") => "png",
+                _ => "jpg",
+            };
+            let path = dir.join(format!("logo-{stamp}-{}.{ext}", i + 1));
+            std::fs::write(&path, bytes)?;
+            // Same validation and data URI as an imported logo.
+            let brand = studio_core::config::Brand {
+                logo_svg: path.display().to_string(),
+                ..Default::default()
+            };
+            let (w, h, rgba) = rgba_icon(&logo_document(&brand.logo_href()?, 160), 160);
+            let tex = texture(ctx, &format!("logo-prop-{i}"), w, h, &rgba);
+            self.logo_props.push((path, tex));
+        }
+        Ok(self.logo_props.len())
     }
 
     /// Reloads the company logo and uniform text after the brand settings changed.
@@ -2042,8 +2090,16 @@ impl App {
                 })
         });
         if let Some(p) = dropped_logo {
-            self.settings_tab = SettingsTab::Brand;
-            self.cfg.brand.logo_svg = p.display().to_string();
+            let image = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+            if self.settings_tab == SettingsTab::Character && !image {
+                self.mascot_photo = p.display().to_string();
+            } else {
+                self.settings_tab = SettingsTab::Brand;
+                self.cfg.brand.logo_svg = p.display().to_string();
+            }
         }
         ui.horizontal(|ui| {
             title(ui, "Réglages", 28.0);
@@ -2189,7 +2245,60 @@ impl App {
                     ui.end_row();
                 });
             ui.label(caption("Glissez un fichier SVG, PNG ou JPEG sur la fenêtre pour le choisir comme logo. Un PNG à fond transparent donne le meilleur rendu. Logo, texte et couleurs s'appliquent à l'enregistrement."));
-            egui::CollapsingHeader::new("Pas encore de logo ? Créez-le avec ChatGPT ou Gemini").show(ui, |ui| {
+            ui.add_space(6.0);
+            let label = ui.label(
+                RichText::new("Pas encore de logo ? Faites-le dessiner par Grok Imagine").strong(),
+            );
+            ui.add(
+                egui::TextEdit::multiline(&mut self.logo_desc)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .margin(egui::Margin::same(10))
+                    .hint_text("Activité, style et couleurs. Par exemple : menuiserie et volets roulants à Blagnac, sérieux et chaleureux, bleu marine et orange."),
+            )
+            .labelled_by(label.id);
+            ui.label(caption(format!(
+                "Seuls le nom de l’entreprise et cette description sont envoyés à xAI. Coût : {}.",
+                self.cfg.logo_gen.cost_hint()
+            )));
+            ui.checkbox(
+                &mut self.cfg.logo_gen.accept_costs,
+                "J’accepte que cette génération soit facturée par xAI",
+            );
+            self.key_row(ui, 11, KeyKind::Xai);
+            let can = self.busy.is_none()
+                && self.cfg.logo_gen.accept_costs
+                && !self.logo_desc.trim().is_empty();
+            if primary(ui, can, "Proposer des logos").clicked() {
+                let (gen, company, desc) = (
+                    self.cfg.logo_gen.clone(),
+                    self.cfg.brand.company_name.clone(),
+                    self.logo_desc.clone(),
+                );
+                let ctx = ui.ctx().clone();
+                self.spawn("Grok Imagine dessine les logos…", &ctx, move |tx, _| {
+                    let _ = tx.send(Msg::Logos(gen.generate(&company, &desc)));
+                });
+            }
+            let mut chosen = None;
+            ui.horizontal_wrapped(|ui| {
+                for (path, tex) in &self.logo_props {
+                    ui.vertical(|ui| {
+                        ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(120.0)));
+                        if ui.button("Utiliser ce logo").clicked() {
+                            chosen = Some(path.clone());
+                        }
+                    });
+                }
+            });
+            if let Some(p) = chosen {
+                self.cfg.brand.logo_svg = p.display().to_string();
+                let ctx = ui.ctx().clone();
+                self.apply_brand(&ctx);
+                self.status =
+                    "Logo choisi : cliquez sur « Enregistrer les réglages » pour le garder.".into();
+            }
+            egui::CollapsingHeader::new("Autre méthode : créez-le avec ChatGPT ou Gemini").show(ui, |ui| {
                 ui.label("1. Copiez le prompt, collez-le dans ChatGPT ou Gemini et répondez à ses questions.");
                 ui.label("2. Choisissez une des trois pistes proposées : il dessine le logo en PNG à fond transparent.");
                 ui.label("3. Téléchargez l’image et glissez-la sur cette fenêtre. Reportez ensuite les deux couleurs et le texte de tenue qu’il vous donne.");
@@ -2312,13 +2421,45 @@ impl App {
                     .hint_text("Par exemple : artisan menuisier à Blagnac, la cinquantaine, barbe courte grise, lunettes, veste orange et pantalon gris, ton chaleureux."),
             )
             .labelled_by(label.id);
+            ui.add_space(4.0);
+            let label =
+                ui.label(RichText::new("Ou partez d’une photo du visage (facultatif)").strong());
+            ui.horizontal(|ui| {
+                ui.add(
+                    input(&mut self.mascot_photo)
+                        .hint_text("chemin d’une photo JPEG ou PNG, ou glissez-la sur la fenêtre")
+                        .desired_width(420.0),
+                )
+                .labelled_by(label.id);
+                if !self.mascot_photo.is_empty() && ui.button("Retirer").clicked() {
+                    self.mascot_photo.clear();
+                }
+            });
+            let photo = !self.mascot_photo.trim().is_empty();
+            if photo {
+                ui.label(caption("La photo est envoyée à Anthropic (Claude Haiku) pour choisir la peau, la coiffure, la barbe, les lunettes et les couleurs. Le studio ne la copie pas. La mascotte reste un dessin stylisé, pas un portrait. 5 Mo au plus."));
+                ui.checkbox(
+                    &mut self.photo_ok,
+                    "La personne photographiée est d’accord pour cet envoi",
+                );
+            }
             ui.horizontal_wrapped(|ui| {
-                let can = self.busy.is_none() && !self.mascot_desc.trim().is_empty();
+                let can = self.busy.is_none()
+                    && (!self.mascot_desc.trim().is_empty() || photo)
+                    && (!photo || self.photo_ok);
                 if primary(ui, can, "Créer la mascotte avec Claude Haiku").clicked() {
                     let desc = self.mascot_desc.clone();
+                    let path = self.mascot_photo.trim().to_owned();
                     match Claude::from_config(&self.cfg) {
                         Ok(c) => self.spawn("Claude Haiku dessine la fiche de la mascotte…", ctx, move |tx, _| {
-                            let _ = tx.send(Msg::Character(c.character(&desc)));
+                            let r = if path.is_empty() {
+                                c.character(&desc, None)
+                            } else {
+                                std::fs::read(&path)
+                                    .map_err(|e| studio_core::StudioError::Config(format!("photo « {path} » illisible : {e}")))
+                                    .and_then(|bytes| c.character(&desc, Some(&bytes)))
+                            };
+                            let _ = tx.send(Msg::Character(r));
                         }),
                         Err(e) => self.fail(e),
                     }

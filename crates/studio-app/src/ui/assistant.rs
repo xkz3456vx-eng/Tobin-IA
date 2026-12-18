@@ -128,7 +128,7 @@ impl App {
                                 .add(input(&mut a.mistral_model).desired_width(300.0))
                                 .lost_focus();
                         }
-                        Provider::Claude => {
+                        Provider::Claude | Provider::ClaudeCode => {
                             ui.label("Modèle");
                             changed |= ui
                                 .add(input(&mut a.claude_model).desired_width(300.0))
@@ -149,6 +149,9 @@ impl App {
                 Provider::Mistral => {
                     ui.label(caption("Chaque question est facturée par Mistral. La question, la mémoire et le résumé des statistiques sont envoyés à Mistral."));
                     self.key_row(ui, 2, KeyKind::Mistral);
+                }
+                Provider::ClaudeCode => {
+                    ui.label(caption("Passe par Claude Code et votre abonnement Claude, sans clé API. Lancez « claude » une fois dans un terminal pour vous connecter. La question, la mémoire et le résumé des statistiques sont envoyés à Anthropic."));
                 }
                 Provider::Claude => {
                     ui.label(caption("Chaque question est facturée par Anthropic. La question, la mémoire et le résumé des statistiques sont envoyés à Anthropic."));

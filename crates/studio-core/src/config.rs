@@ -13,6 +13,8 @@ pub struct Config {
     pub comfy: crate::local::Comfy,
     /// Engine of the realistic shot (Wan, Google Gemini Omni, Grok or an imported MP4).
     pub realistic: crate::cloud_video::RealisticCfg,
+    /// Logo proposals drawn by Grok Imagine (paid, after acknowledgement).
+    pub logo_gen: crate::logo_gen::LogoGenCfg,
     /// Voxtral: speech to text for the assistant (off by default).
     pub voxtral: crate::mistral::Voxtral,
     /// Timestral: local time-series forecasts.
@@ -243,13 +245,7 @@ impl Brand {
                 "Logo trop volumineux (10 Mo au plus).".into(),
             ));
         }
-        // The file type comes from its signature, not from its extension.
-        let mime = match bytes.as_slice() {
-            [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-            [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
-            _ => None,
-        };
-        if let Some(mime) = mime {
+        if let Some(mime) = image_mime(&bytes) {
             let size = imagesize::blob_size(&bytes).map_err(|e| {
                 StudioError::Config(format!(
                     "logo « {} » : image illisible ({e}).",
@@ -274,6 +270,15 @@ impl Brand {
             )));
         }
         Ok((text, None))
+    }
+}
+
+/// PNG or JPEG type read from the file signature, never from its extension.
+pub fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        _ => None,
     }
 }
 

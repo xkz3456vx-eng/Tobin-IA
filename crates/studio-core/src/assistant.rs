@@ -25,15 +25,23 @@ pub enum Provider {
     Mistral,
     /// Claude API (key ANTHROPIC_API_KEY), billed per use.
     Claude,
+    /// Claude through Claude Code (the user's subscription, no API key).
+    ClaudeCode,
 }
 
 impl Provider {
-    pub const ALL: &'static [Provider] = &[Provider::Local, Provider::Mistral, Provider::Claude];
+    pub const ALL: &'static [Provider] = &[
+        Provider::Local,
+        Provider::ClaudeCode,
+        Provider::Mistral,
+        Provider::Claude,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Provider::Local => "Modèle local (gratuit)",
             Provider::Mistral => "Mistral (API payante)",
             Provider::Claude => "Claude (API payante)",
+            Provider::ClaudeCode => "Claude Code (abonnement Claude)",
         }
     }
 }
@@ -46,6 +54,8 @@ pub struct AssistantCfg {
     pub local_model: String,
     pub mistral_model: String,
     pub claude_model: String,
+    /// Path of the `claude` command; empty = searched automatically.
+    pub claude_code_path: String,
     pub timeout_s: u64,
 }
 
@@ -57,6 +67,7 @@ impl Default for AssistantCfg {
             local_model: String::new(),
             mistral_model: "mistral-medium-latest".into(),
             claude_model: "claude-opus-5-5".into(),
+            claude_code_path: String::new(),
             timeout_s: 180,
         }
     }
@@ -177,7 +188,7 @@ impl AssistantCfg {
         question: &str,
     ) -> Result<String> {
         let key = match self.provider {
-            Provider::Local => None,
+            Provider::Local | Provider::ClaudeCode => None,
             Provider::Mistral => Some(get_key(KeyKind::Mistral)?),
             Provider::Claude => Some(get_key(KeyKind::Anthropic)?),
         };
@@ -185,6 +196,7 @@ impl AssistantCfg {
             Provider::Local => format!("http://127.0.0.1:{}", self.local_port),
             Provider::Mistral => "https://api.mistral.ai".into(),
             Provider::Claude => "https://api.anthropic.com".into(),
+            Provider::ClaudeCode => String::new(),
         };
         self.ask_with(&base, key.as_ref(), brain, stats, forecasts, question)
     }
@@ -204,7 +216,7 @@ impl AssistantCfg {
         let model = match self.provider {
             Provider::Local => &self.local_model,
             Provider::Mistral => &self.mistral_model,
-            Provider::Claude => &self.claude_model,
+            Provider::Claude | Provider::ClaudeCode => &self.claude_model,
         }
         .trim();
         if model.is_empty() {
@@ -221,11 +233,24 @@ impl AssistantCfg {
         messages.push(
             json!({"role": "user", "content": user_message(brain, stats, forecasts, question)}),
         );
+        if self.provider == Provider::ClaudeCode {
+            let text =
+                crate::claude::claude_code_chat(&self.claude_code_path, model, SYSTEM, &messages)?;
+            return if text.trim().is_empty() {
+                Err(StudioError::Api {
+                    service: "Claude Code",
+                    status: 200,
+                    message: "réponse vide.".into(),
+                })
+            } else {
+                Ok(text)
+            };
+        }
         let hide = |t: &str| key.map_or_else(|| t.to_owned(), |k| redact(t, k));
         let service = match self.provider {
             Provider::Local => "Modèle local",
             Provider::Mistral => "Mistral",
-            Provider::Claude => "Claude",
+            Provider::Claude | Provider::ClaudeCode => "Claude",
         };
         let (req, body) = if self.provider == Provider::Claude {
             let url = format!("{base}/v1/messages");

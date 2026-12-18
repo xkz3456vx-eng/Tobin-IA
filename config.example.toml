@@ -139,7 +139,16 @@ local_port = 11434
 local_model = ""
 mistral_model = "mistral-medium-latest"
 claude_model = "claude-opus-5-5"
+# provider = "claude_code" : passe par Claude Code (abonnement), chemin auto si vide.
+claude_code_path = ""
 timeout_s = 180
+
+# Générateur de logo (Grok Imagine, XAI_API_KEY, facturé par image). Seuls le nom de
+# l'entreprise et la description sont envoyés. accept_costs doit être vrai.
+[logo_gen]
+model = "grok-imagine-image"
+count = 3
+accept_costs = false
 
 # Vidéo réaliste : moteur au choix. engine = "wan" (ComfyUI local, gratuit), "google"
 # (Gemini Omni Flash, remplaçant officiel de Veo dans l'API Gemini, GEMINI_API_KEY, payant),
