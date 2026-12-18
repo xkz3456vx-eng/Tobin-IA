@@ -37,9 +37,9 @@ Tobin IA Vidéo Studio $VERSION — Windows 10/11 (64 bits)
    Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur » (application non signée) :
    cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
 2. Gardez le dossier « ffmpeg » à côté de l'exécutable : il sert à fabriquer les vidéos.
-3. Réglages → Clés API : collez vos clés Claude et ElevenLabs (stockées dans le Gestionnaire d'identification Windows).
+3. Les clés API (Claude, ElevenLabs, Mistral, réseaux…) se saisissent dans l'application et sont stockées dans le Gestionnaire d'identification Windows.
 
-Démo gratuite sans clé : écran « Sujet » → « Charger la démo hors ligne », puis « Valider et générer la vidéo ».
+Démo gratuite sans clé : sur l’accueil, cliquez sur « Essayer la démo ».
 TXT
 
 if [[ "${OS:-}" == "Windows_NT" ]]; then

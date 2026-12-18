@@ -296,6 +296,12 @@ Ce qui reste compatible avec les règles et peut être fait sans arbitrage :
 - `rcodesign verify` ne sait pas relire une signature ad hoc (« CMS error ») : le script contrôle les drapeaux avec `print-signature-info`.
 - **Non vérifié** : lancement sur un Mac, Gatekeeper (attendre « Ouvrir quand même »), démo avec le FFmpeg inclus, micro. La licence du SDK Apple le réserve au matériel Apple : préférer `build-dmg.sh` sur le MacBook dès que possible.
 
+## Paquet Windows reconstruit (18/12/2026, demande « il me faut la version windows »)
+
+- `packaging/windows/build-zip.sh` lancé sous Linux avec `gcc-mingw-w64-x86-64` : `dist/Tobin-IA-Video-Studio-0.1.0-Windows.zip` (107 Mo, SHA-256 `c00f9f1f6e32c070bec6fa64851a3fb794f1d23b35ca274e78ac8495198fdd37`). Il inclut toutes les fonctions du 17/12/2026.
+- Contrôlé : PE32+ en sous-système GUI, uniquement des DLL système Windows (aucune DLL d'exécution mingw), FFmpeg 8.1 de gyan.dev vérifié par empreinte, avec ses DLL. `LISEZ-MOI.txt` est mis à jour (démo depuis l'accueil, clés saisies dans l'app).
+- **Non vérifié** : aucun lancement sous Windows ; exécutable non signé, donc SmartScreen demande « Exécuter quand même ».
+
 ## Ce qui n'est PAS vérifié ou reste à faire
 
 1. **Aucun lancement sur un vrai Mac**. Tester le disque de compilation croisée dans le Finder sur Apple Silicon et Intel, contrôler avec `codesign --verify --deep --strict` et essayer la démo hors ligne depuis Applications. La signature ad hoc ne vaut ni identité Developer ID ni notarisation. Exécuter également `packaging/macos/build-dmg.sh` sur macOS pour valider la chaîne native avec hdiutil.
